@@ -1,0 +1,21 @@
+# Environments
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+env/
+.env/
+
+# IDEs
+.vscode/
+.idea/
+
+# Mobile
+node_modules/
+.expo/
+dist/
+npm-debug.log
+yarn-error.log
