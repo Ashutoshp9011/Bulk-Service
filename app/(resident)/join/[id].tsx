@@ -1,0 +1,77 @@
+import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { Text } from '../../../components/ui/Text';
+import { Button } from '../../../components/ui/Button';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ArrowLeft, Minus, Plus } from 'lucide-react-native';
+
+export default function JoinBatchScreen() {
+  const { id } = useLocalSearchParams();
+  const router = useRouter();
+
+  const [splitAc, setSplitAc] = useState(0);
+  const [windowAc, setWindowAc] = useState(0);
+
+  const totalUnits = splitAc + windowAc;
+
+  const handleJoin = () => {
+    if (totalUnits === 0) return;
+    
+    // In real app, call API to join the batch
+    router.replace(`/(resident)/join/success`);
+  };
+
+  const Counter = ({ label, value, onChange }: { label: string, value: number, onChange: (v: number) => void }) => (
+    <View className="flex-row items-center justify-between bg-surface border border-border p-4 rounded-xl mb-3">
+      <Text variant="body" weight="medium">{label}</Text>
+      <View className="flex-row items-center">
+        <TouchableOpacity 
+          onPress={() => onChange(Math.max(0, value - 1))}
+          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
+        >
+          <Minus size={20} color="#121212" />
+        </TouchableOpacity>
+        <Text variant="h3" weight="semibold" className="w-10 text-center">{value}</Text>
+        <TouchableOpacity 
+          onPress={() => onChange(value + 1)}
+          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
+        >
+          <Plus size={20} color="#121212" />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView className="flex-1 bg-background">
+      <View className="flex-row items-center px-4 py-4 border-b border-border bg-surface">
+        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2 mr-2">
+          <ArrowLeft size={24} color="#121212" />
+        </TouchableOpacity>
+        <Text variant="h3" weight="semibold">Your requirement</Text>
+      </View>
+
+      <View className="flex-1 px-4 py-6">
+        <Text variant="subtext" className="mb-6">
+          Specify the number of AC units you need serviced.
+        </Text>
+
+        <Counter label="Split AC" value={splitAc} onChange={setSplitAc} />
+        <Counter label="Window AC" value={windowAc} onChange={setWindowAc} />
+
+        <View className="flex-row justify-between items-center mt-6 p-4 bg-brand/5 rounded-xl">
+          <Text variant="body" weight="semibold">Total units:</Text>
+          <Text variant="h3" weight="bold" className="text-brand">{totalUnits}</Text>
+        </View>
+      </View>
+
+      <View className="p-4 pb-8 bg-surface border-t border-border">
+        <Button 
+          title="Join Batch" 
+          onPress={handleJoin} 
+          disabled={totalUnits === 0}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}

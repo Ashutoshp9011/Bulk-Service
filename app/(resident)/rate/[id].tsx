@@ -1,0 +1,101 @@
+import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { Text } from '../../../components/ui/Text';
+import { Button } from '../../../components/ui/Button';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Star, CheckCircle } from 'lucide-react-native';
+
+export default function ResidentRateScreen() {
+  const router = useRouter();
+  const [rating, setRating] = useState(0);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+
+  const tags = ['Professional', 'On time', 'Good service', 'Good value', 'Clean work'];
+
+  const toggleTag = (tag: string) => {
+    if (selectedTags.includes(tag)) {
+      setSelectedTags(selectedTags.filter(t => t !== tag));
+    } else {
+      setSelectedTags([...selectedTags, tag]);
+    }
+  };
+
+  const handleSubmit = () => {
+    // Submit review and go back to home
+    router.replace('/(tabs)/home');
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-background">
+      <View className="flex-1 px-4 py-12 items-center">
+        
+        <View className="w-16 h-16 bg-positive/10 rounded-full items-center justify-center mb-6">
+          <CheckCircle size={32} color="#35765A" />
+        </View>
+
+        <Text variant="h2" className="text-center font-bold mb-2">
+          Service completed
+        </Text>
+        
+        <Text variant="body" className="text-secondaryText text-center mb-10">
+          How was your experience with CoolCare Services?
+        </Text>
+
+        <View className="flex-row mb-12">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <TouchableOpacity 
+              key={star} 
+              onPress={() => setRating(star)}
+              className="px-2"
+              activeOpacity={0.7}
+            >
+              <Star 
+                size={40} 
+                color={rating >= star ? "#F59E0B" : "#E9E9E6"} 
+                fill={rating >= star ? "#F59E0B" : "transparent"}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {rating > 0 && (
+          <View className="w-full">
+            <Text variant="subtext" className="text-center text-secondaryText mb-4 uppercase tracking-wider font-semibold">
+              What went well?
+            </Text>
+            
+            <View className="flex-row flex-wrap justify-center gap-3">
+              {tags.map(tag => {
+                const isSelected = selectedTags.includes(tag);
+                return (
+                  <TouchableOpacity
+                    key={tag}
+                    onPress={() => toggleTag(tag)}
+                    activeOpacity={0.7}
+                    className={`px-4 py-2 rounded-full border ${
+                      isSelected 
+                        ? 'bg-brand border-brand' 
+                        : 'bg-surface border-border'
+                    }`}
+                  >
+                    <Text variant="body" className={`font-medium ${isSelected ? 'text-white' : 'text-primaryText'}`}>
+                      {tag}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+      
+      <View className="p-4 bg-surface border-t border-border">
+        <Button 
+          title="Submit Review" 
+          onPress={handleSubmit} 
+          disabled={rating === 0}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}

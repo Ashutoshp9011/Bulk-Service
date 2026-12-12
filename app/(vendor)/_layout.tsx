@@ -14,14 +14,14 @@ export default function VendorTabsLayout() {
       tabBarInactiveTintColor: '#727272',
       tabBarStyle: {
         borderTopWidth: 1,
-        borderTopColor: '#E9E9E6',
-        backgroundColor: '#FFFFFF',
+        borderTopColor: '#121212',
+        backgroundColor: '#F1E4D1',
         height: 60,
         paddingBottom: 8,
       },
       tabBarLabelStyle: {
         fontSize: 12,
-        fontWeight: '500'
+        fontWeight: '500',
       }
     }}>
       <Tabs.Screen
