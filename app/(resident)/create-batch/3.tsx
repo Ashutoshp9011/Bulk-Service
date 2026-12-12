@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -26,7 +26,7 @@ export default function CreateBatchStep3() {
         <Text variant="caption" weight="medium" className="text-secondaryText">Progress: 3 of 3</Text>
       </View>
 
-      <View className="flex-1 px-4 py-6">
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 800, alignSelf: 'center' }}>
         <Text variant="h2" weight="bold" className="mb-6">Review & Publish</Text>
 
         <Card className="mb-6">
@@ -48,7 +48,7 @@ export default function CreateBatchStep3() {
             <Text variant="body" weight="medium">22–24 Sep</Text>
           </View>
         </Card>
-      </View>
+      </ScrollView>
 
       <View className="p-4 pb-8 bg-surface border-t border-border">
         <Button 

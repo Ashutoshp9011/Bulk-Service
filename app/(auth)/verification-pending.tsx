@@ -15,7 +15,7 @@ export default function VerificationPendingScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 items-center justify-center px-6">
+      <View className="flex-1 items-center justify-center px-6 w-full max-w-[560px] self-center">
         <View className="w-16 h-16 bg-blue-50 rounded-full items-center justify-center mb-6">
           <ShieldCheck size={32} color="#182B3A" />
         </View>

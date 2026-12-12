@@ -1,4 +1,4 @@
-import { View, SafeAreaView, Share } from 'react-native';
+import { View, SafeAreaView, Share, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useRouter } from 'expo-router';
@@ -23,7 +23,10 @@ export default function JoinSuccessScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 items-center justify-center px-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, width: '100%', maxWidth: 560, alignSelf: 'center' }}
+      >
         <CircleCheck size={64} color="#35765A" className="mb-6" />
         
         <Text variant="h2" weight="bold" className="text-center mb-4">
@@ -55,7 +58,7 @@ export default function JoinSuccessScreen() {
             onPress={() => router.replace('/(tabs)/home')} 
           />
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

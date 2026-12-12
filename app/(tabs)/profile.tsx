@@ -23,7 +23,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 py-8">
+      <ScrollView className="flex-1 px-4 sm:px-6 py-8" contentContainerStyle={{ paddingBottom: 32, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
         
         <View className="items-center mb-8">
           <View className="w-20 h-20 bg-brand rounded-full items-center justify-center mb-4">
@@ -69,12 +69,12 @@ export default function ProfileScreen() {
         </View>
 
         <TouchableOpacity 
-          className="flex-row justify-center items-center py-4 rounded-xl bg-surface border border-error/20"
+          className="flex-row justify-center items-center py-4 rounded-xl bg-[#162660] border border-black"
           onPress={handleSignOut}
           activeOpacity={0.7}
         >
-          <LogOut size={20} color="#A84D4D" className="mr-2" />
-          <Text variant="body" className="text-error font-bold">Sign Out</Text>
+          <LogOut size={20} color="#FFFFFF" className="mr-2" />
+          <Text variant="body" className="text-white font-bold">Sign Out</Text>
         </TouchableOpacity>
 
       </ScrollView>

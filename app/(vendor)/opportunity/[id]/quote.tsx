@@ -1,4 +1,4 @@
-import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../../../../components/ui/Text';
 import { Button } from '../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -31,7 +31,11 @@ export default function SubmitQuoteScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100, width: '100%', maxWidth: 800, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         
         <View className="mb-6">
           <Text variant="subtext" className="text-secondaryText mb-2 uppercase tracking-wider font-semibold ml-1">
@@ -90,6 +94,7 @@ export default function SubmitQuoteScreen() {
         </View>
 
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Fixed Bottom Action */}
       <View className="absolute bottom-0 left-0 right-0 bg-surface border-t border-border p-4 pb-8 shadow-sm">

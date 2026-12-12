@@ -33,7 +33,7 @@ export default function OpportunityDetailScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100, width: '100%', maxWidth: 880, alignSelf: 'center' }}>
         
         <View className="mb-6">
           <Text variant="h2" className="font-bold mb-2 text-brand">Bulk Opportunity</Text>

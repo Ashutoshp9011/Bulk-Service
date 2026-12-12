@@ -1,4 +1,4 @@
-import { View, SafeAreaView } from 'react-native';
+import { View, SafeAreaView, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,9 +12,12 @@ export default function ResidentVerifyScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-brand">
-      <View className="flex-1 items-center justify-center px-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 }}
+      >
         
-        <View className="items-center mb-10">
+        <View className="items-center mb-10 w-full max-w-md">
           <ShieldAlert size={48} color="#FFFFFF" className="mb-6 opacity-80" />
           
           <Text variant="h2" className="text-white text-center font-bold mb-4">
@@ -32,14 +35,16 @@ export default function ResidentVerifyScreen() {
           </View>
         </View>
 
-      </View>
+      </ScrollView>
       
       <View className="p-4 bg-brand pb-8">
-        <Button 
-          title="Simulate: Vendor Completes Service" 
-          variant="secondary"
-          onPress={() => router.push(`/(resident)/rate/${id}`)} 
-        />
+        <View className="w-full max-w-4xl self-center">
+          <Button 
+            title="Simulate: Vendor Completes Service" 
+            variant="secondary"
+            onPress={() => router.push(`/(resident)/rate/${id}`)} 
+          />
+        </View>
       </View>
     </SafeAreaView>
   );

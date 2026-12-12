@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useRouter } from 'expo-router';
@@ -37,7 +37,7 @@ export default function CreateBatchStep1() {
         <Text variant="caption" weight="medium" className="text-secondaryText">Progress: 1 of 3</Text>
       </View>
 
-      <View className="flex-1 px-4 py-6">
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 800, alignSelf: 'center' }}>
         <Text variant="h2" weight="bold" className="mb-6">Select a service</Text>
 
         <View className="flex-row flex-wrap justify-between">
@@ -51,7 +51,7 @@ export default function CreateBatchStep1() {
                 activeOpacity={0.7}
                 onPress={() => setSelectedService(service.id)}
                 className={cn(
-                  "w-[48%] bg-surface border rounded-xl p-4 mb-4 items-center justify-center aspect-square",
+                  "w-[48%] bg-surface border rounded-xl p-4 mb-4 items-center justify-center min-h-[120px]",
                   isSelected ? "border-brand bg-brand/5" : "border-border"
                 )}
               >
@@ -80,7 +80,7 @@ export default function CreateBatchStep1() {
             </TouchableOpacity>
           </View>
         )}
-      </View>
+      </ScrollView>
 
       <View className="p-4 pb-8 bg-surface border-t border-border">
         <Button 

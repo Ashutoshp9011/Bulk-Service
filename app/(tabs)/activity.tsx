@@ -30,11 +30,13 @@ export default function ActivityScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="px-4 py-4 bg-surface border-b border-border mb-2 mt-4">
-        <Text variant="h2" className="font-bold">Activity</Text>
+      <View className="px-4 sm:px-6 py-4 bg-surface border-b border-border mb-2 mt-4">
+        <View className="w-full max-w-[960px] self-center">
+          <Text variant="h2" className="font-bold">Activity</Text>
+        </View>
       </View>
       
-      <ScrollView className="flex-1 px-4 pt-2">
+      <ScrollView className="flex-1 px-4 sm:px-6 pt-2" contentContainerStyle={{ paddingBottom: 32, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
         {notifications.map((notif) => (
           <Card key={notif.id} className="mb-3 flex-row items-center py-4">
             <View className="mr-4 w-12 h-12 bg-background rounded-full items-center justify-center">

@@ -23,8 +23,8 @@ export default function VendorProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 py-8">
-        
+      <ScrollView className="flex-1 px-4 sm:px-6 py-8" contentContainerStyle={{ paddingBottom: 32, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
+
         <View className="items-center mb-8">
           <View className="w-20 h-20 bg-brand rounded-full items-center justify-center mb-4">
             <Text variant="h2" className="text-white font-bold">
@@ -43,7 +43,7 @@ export default function VendorProfileScreen() {
             </View>
             <Text variant="subtext" className="text-secondaryText">Rating</Text>
           </Card>
-          
+
           <Card className="flex-1 ml-2 items-center py-4 bg-surface border-border">
             <View className="flex-row items-center mb-1">
               <CheckCircle size={16} color="#35765A" className="mr-1" />
@@ -55,11 +55,10 @@ export default function VendorProfileScreen() {
 
         <View className="bg-surface rounded-2xl overflow-hidden border border-border mb-6">
           {options.map((option, index) => (
-            <TouchableOpacity 
+            <TouchableOpacity
               key={option.id}
-              className={`flex-row justify-between items-center p-4 ${
-                index < options.length - 1 ? 'border-b border-border' : ''
-              }`}
+              className={`flex-row justify-between items-center p-4 ${index < options.length - 1 ? 'border-b border-border' : ''
+                }`}
               activeOpacity={0.7}
             >
               <Text variant="body" className="font-medium">{option.title}</Text>
@@ -68,13 +67,13 @@ export default function VendorProfileScreen() {
           ))}
         </View>
 
-        <TouchableOpacity 
-          className="flex-row justify-center items-center py-4 rounded-xl bg-surface border border-error/20"
+        <TouchableOpacity
+          className="flex-row justify-center items-center py-4 rounded-xl bg-[#162660] border border-black"
           onPress={handleSignOut}
           activeOpacity={0.7}
         >
-          <LogOut size={20} color="#A84D4D" className="mr-2" />
-          <Text variant="body" className="text-error font-bold">Sign Out</Text>
+          <LogOut size={20} color="#FFFFFF" className="mr-2" />
+          <Text variant="body" className="text-white font-bold">Sign Out</Text>
         </TouchableOpacity>
 
       </ScrollView>

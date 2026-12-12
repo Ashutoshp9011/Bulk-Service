@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../../components/ui/Text';
 import { Button } from '../../components/ui/Button';
 import { useRouter } from 'expo-router';
@@ -26,12 +26,15 @@ export default function RoleSelectionScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 px-6 pt-12 pb-6">
+      <ScrollView
+        className="flex-1 px-6 pt-12"
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: 24, width: '100%', maxWidth: 720, alignSelf: 'center' }}
+      >
         <Text variant="h2" weight="bold" className="mb-8">
           How will you use the app?
         </Text>
 
-        <View className="flex-1 space-y-4">
+        <View className="flex-1 space-y-4 mb-6">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => setSelectedRole('resident')}
@@ -72,7 +75,7 @@ export default function RoleSelectionScreen() {
           onPress={handleContinue} 
           disabled={!selectedRole}
         />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

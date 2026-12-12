@@ -1,4 +1,4 @@
-import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../../../../../../components/ui/Text';
 import { Button } from '../../../../../../components/ui/Button';
 import { Card } from '../../../../../../components/ui/Card';
@@ -43,7 +43,11 @@ export default function RequestRevisionScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
         
         <Text variant="body" className="text-secondaryText mb-6">
           Ask the vendor to revise their quotation based on the community's needs.
@@ -94,6 +98,7 @@ export default function RequestRevisionScreen() {
         </Text>
 
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Fixed Bottom Action */}
       <View className="absolute bottom-0 left-0 right-0 bg-surface border-t border-border p-4 pb-8 shadow-sm">

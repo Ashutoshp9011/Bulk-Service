@@ -29,19 +29,21 @@ export default function VendorJobsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
-      <View className="px-4 pt-6 pb-4 mt-2 border-b border-border bg-surface">
-        <Text variant="h2" className="font-bold">Active Jobs</Text>
+      <View className="px-4 sm:px-6 pt-6 pb-4 mt-2 border-b border-border bg-surface">
+        <View className="w-full max-w-[960px] self-center">
+          <Text variant="h2" className="font-bold">Active Jobs</Text>
+        </View>
       </View>
 
       <FlatList
         data={jobs}
         keyExtractor={item => item.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' }}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/job/${item.id}`)}>
             <Card className="mb-4">
               <View className="flex-row justify-between items-start mb-2">
-                <Text variant="h3" className="font-semibold">{item.service}</Text>
+                <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
                 <StatusPill 
                   status={item.status} 
                   variant={item.status === 'Started' ? 'brand' : 'default'} 
