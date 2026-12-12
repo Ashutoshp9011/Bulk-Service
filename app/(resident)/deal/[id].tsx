@@ -23,7 +23,7 @@ export default function ResidentFinalDealScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 py-6">
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 880, alignSelf: 'center' }}>
         
         <View className="items-center mb-8 mt-4">
           <View className="w-16 h-16 bg-positive/10 rounded-full items-center justify-center mb-4">

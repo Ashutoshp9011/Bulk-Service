@@ -25,7 +25,7 @@ export default function ResidentSlotScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 py-6">
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 880, alignSelf: 'center' }}>
         
         <View className="mb-8 mt-2">
           <Text variant="h2" className="font-bold mb-2">

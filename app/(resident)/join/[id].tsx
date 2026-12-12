@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -51,7 +51,7 @@ export default function JoinBatchScreen() {
         <Text variant="h3" weight="semibold">Your requirement</Text>
       </View>
 
-      <View className="flex-1 px-4 py-6">
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Text variant="subtext" className="mb-6">
           Specify the number of AC units you need serviced.
         </Text>
@@ -63,7 +63,7 @@ export default function JoinBatchScreen() {
           <Text variant="body" weight="semibold">Total units:</Text>
           <Text variant="h3" weight="bold" className="text-brand">{totalUnits}</Text>
         </View>
-      </View>
+      </ScrollView>
 
       <View className="p-4 pb-8 bg-surface border-t border-border">
         <Button 

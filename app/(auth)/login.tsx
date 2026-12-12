@@ -1,4 +1,4 @@
-import { View, SafeAreaView } from 'react-native';
+import { View, SafeAreaView, ScrollView } from 'react-native';
 import { Text } from '../../components/ui/Text';
 import { Button } from '../../components/ui/Button';
 import { useRouter } from 'expo-router';
@@ -38,7 +38,11 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 items-center justify-center px-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32, width: '100%', maxWidth: 560, alignSelf: 'center' }}
+        keyboardShouldPersistTaps="handled"
+      >
         <View className="items-center mb-12">
           <View className="w-16 h-16 bg-brand rounded-2xl mb-6 items-center justify-center">
             <Text variant="h2" className="text-white font-bold">C</Text>
@@ -91,7 +95,7 @@ export default function LoginScreen() {
             </Text>
           )}
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

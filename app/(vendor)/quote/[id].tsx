@@ -34,7 +34,7 @@ export default function QuoteStatusScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100, width: '100%', maxWidth: 880, alignSelf: 'center' }}>
         
         <View className="flex-row justify-between items-center mb-6">
           <Text variant="h2" className="font-bold">{quote.service}</Text>

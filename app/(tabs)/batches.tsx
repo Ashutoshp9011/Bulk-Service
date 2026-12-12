@@ -30,7 +30,7 @@ export default function BatchesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
-      <View className="px-4 pt-6 pb-2 mt-2">
+      <View className="px-4 sm:px-6 pt-6 pb-2 mt-2 w-full max-w-[960px] self-center">
         <Text variant="h2" className="mb-4 font-bold">Community Batches</Text>
         
         {/* Segmented Control */}
@@ -53,12 +53,12 @@ export default function BatchesScreen() {
       <FlatList
         data={batches.filter(b => b.tab === activeTab)}
         keyExtractor={item => item.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, width: '100%', maxWidth: 960, alignSelf: 'center' }}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(resident)/batch/${item.id}`)}>
             <Card className="mb-4">
               <View className="flex-row justify-between items-start mb-2">
-                <Text variant="h3" className="font-semibold">{item.service}</Text>
+                <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
                 <StatusPill status={item.status} variant={item.status === 'Vendor selected' ? 'success' : 'default'} />
               </View>
               <Text variant="body" className="mb-1 text-secondaryText">{item.count}</Text>

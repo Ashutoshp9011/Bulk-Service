@@ -34,7 +34,7 @@ export default function ResidentHomeScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 pt-6" contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView className="flex-1 px-4 sm:px-6 pt-6" contentContainerStyle={{ paddingBottom: 40, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
         <Text variant="subtext" className="mb-1">Green Valley Residency</Text>
         <Text variant="h2" weight="bold" className="mb-6">Hello, Test User</Text>
 
@@ -60,11 +60,11 @@ export default function ResidentHomeScreen() {
             </Text>
           </View>
 
-          <View className="flex-row justify-between mb-2">
+          <View className="flex-row flex-wrap justify-between gap-2 mb-2">
             <Text variant="subtext">Expected community rate:</Text>
             <Text variant="body" weight="semibold" className="text-positive">{activeBatch.expectedRateRange}</Text>
           </View>
-          <View className="flex-row justify-between mb-6">
+          <View className="flex-row flex-wrap justify-between gap-2 mb-6">
             <Text variant="subtext">Typical individual price:</Text>
             <Text variant="body" className="text-secondaryText line-through">{activeBatch.typicalIndividualPrice}</Text>
           </View>

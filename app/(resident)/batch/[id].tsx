@@ -54,7 +54,7 @@ export default function BatchDetailScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
         <StatusPill status={batch.status} className="mb-6" />
 
         {isCoordinator && (

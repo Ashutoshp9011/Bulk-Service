@@ -1,4 +1,4 @@
-import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import { View, SafeAreaView, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -57,7 +57,11 @@ export default function JobExecutionScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 100, width: '100%', maxWidth: 880, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         
         <View className="mb-8 mt-2">
           <Text variant="h3" className="font-bold mb-2">Overall Progress</Text>
@@ -108,7 +112,7 @@ export default function JobExecutionScreen() {
             </Text>
             
             <TextInput
-              className="bg-white border-2 border-brand rounded-xl px-6 py-4 text-3xl font-black text-center tracking-[1em] mb-4 w-full"
+              className="bg-white border-2 border-brand rounded-xl px-6 py-4 text-3xl font-black text-center tracking-[12px] mb-4 w-full"
               placeholder="----"
               keyboardType="number-pad"
               maxLength={4}
@@ -125,6 +129,7 @@ export default function JobExecutionScreen() {
         )}
 
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Fixed Bottom Action */}
       {(!activeUnit || status === 'started') && (

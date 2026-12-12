@@ -23,14 +23,16 @@ export default function VendorOpportunitiesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="px-4 pt-6 pb-4 border-b border-border bg-surface">
-        <Text variant="h2" weight="bold">Opportunities</Text>
+      <View className="px-4 sm:px-6 pt-6 pb-4 border-b border-border bg-surface">
+        <View className="w-full max-w-[960px] self-center">
+          <Text variant="h2" weight="bold">Opportunities</Text>
+        </View>
       </View>
       
       <FlatList
         data={mockOpportunities}
         keyExtractor={item => item.id}
-        contentContainerStyle={{ padding: 16 }}
+        contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 960, alignSelf: 'center' }}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => {}}>
             <Card className="mb-4">
@@ -41,7 +43,7 @@ export default function VendorOpportunitiesScreen() {
               <Text variant="h3" weight="bold" className="mb-1">{item.society}</Text>
               <Text variant="subtext" className="mb-4">{item.location} • {item.pincode}</Text>
               
-              <View className="flex-row justify-between mb-4 pb-4 border-b border-border">
+              <View className="flex-row flex-wrap justify-between gap-2 mb-4 pb-4 border-b border-border">
                 <View>
                   <Text variant="h3" weight="bold">{item.homes}</Text>
                   <Text variant="caption" className="text-secondaryText">homes</Text>

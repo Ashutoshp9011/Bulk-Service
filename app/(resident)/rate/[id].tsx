@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -27,7 +27,10 @@ export default function ResidentRateScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 px-4 py-12 items-center">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingHorizontal: 16, paddingVertical: 40, width: '100%', maxWidth: 680, alignSelf: 'center' }}
+      >
         
         <View className="w-16 h-16 bg-positive/10 rounded-full items-center justify-center mb-6">
           <CheckCircle size={32} color="#35765A" />
@@ -87,7 +90,7 @@ export default function ResidentRateScreen() {
             </View>
           </View>
         )}
-      </View>
+      </ScrollView>
       
       <View className="p-4 bg-surface border-t border-border">
         <Button 

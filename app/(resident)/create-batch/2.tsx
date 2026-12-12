@@ -1,10 +1,9 @@
-import { View, SafeAreaView, TextInput } from 'react-native';
+import { View, SafeAreaView, TextInput, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react-native';
-import { TouchableOpacity } from 'react-native';
 
 export default function CreateBatchStep2() {
   const router = useRouter();
@@ -25,49 +24,58 @@ export default function CreateBatchStep2() {
         <Text variant="caption" weight="medium" className="text-secondaryText">Progress: 2 of 3</Text>
       </View>
 
-      <View className="flex-1 px-4 py-6">
-        <Text variant="h2" weight="bold" className="mb-6">Set Conditions</Text>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+        <ScrollView
+          className="flex-1 px-4 py-6"
+          contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 800, alignSelf: 'center' }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text variant="h2" weight="bold" className="mb-6">Set Conditions</Text>
 
-        <View className="space-y-4">
-          <View>
-            <Text variant="body" weight="medium" className="mb-2">Minimum Homes</Text>
-            <TextInput
-              className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
-              value={minHomes}
-              onChangeText={setMinHomes}
-              keyboardType="number-pad"
-            />
-          </View>
-
-          <View>
-            <Text variant="body" weight="medium" className="mb-2">Joining Deadline</Text>
-            <TextInput
-              className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
-              value={deadline}
-              onChangeText={setDeadline}
-            />
-          </View>
-
-          <View className="flex-row justify-between">
-            <View className="w-[48%]">
-              <Text variant="body" weight="medium" className="mb-2">Service Start</Text>
+          <View className="space-y-4">
+            <View>
+              <Text variant="body" weight="medium" className="mb-2">Minimum Homes</Text>
               <TextInput
                 className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
-                value={start}
-                onChangeText={setStart}
+                value={minHomes}
+                onChangeText={setMinHomes}
+                keyboardType="number-pad"
               />
             </View>
-            <View className="w-[48%]">
-              <Text variant="body" weight="medium" className="mb-2">Service End</Text>
+
+            <View>
+              <Text variant="body" weight="medium" className="mb-2">Joining Deadline</Text>
               <TextInput
                 className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
-                value={end}
-                onChangeText={setEnd}
+                value={deadline}
+                onChangeText={setDeadline}
               />
             </View>
+
+            <View className="flex-row justify-between">
+              <View className="w-[48%]">
+                <Text variant="body" weight="medium" className="mb-2">Service Start</Text>
+                <TextInput
+                  className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
+                  value={start}
+                  onChangeText={setStart}
+                />
+              </View>
+              <View className="w-[48%]">
+                <Text variant="body" weight="medium" className="mb-2">Service End</Text>
+                <TextInput
+                  className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
+                  value={end}
+                  onChangeText={setEnd}
+                />
+              </View>
+            </View>
           </View>
-        </View>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <View className="p-4 pb-8 bg-surface border-t border-border">
         <Button 

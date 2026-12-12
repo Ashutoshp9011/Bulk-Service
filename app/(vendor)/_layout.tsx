@@ -1,23 +1,23 @@
 import { Tabs } from 'expo-router';
 import { Briefcase, FileText, CheckCircle, User } from 'lucide-react-native';
-
-const hidden = {
-  tabBarItemStyle: { display: 'none' as const },
-  tabBarButton: () => null,
-} as const;
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function VendorTabsLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 8);
+
   return (
     <Tabs screenOptions={{ 
       headerShown: false,
+      sceneStyle: { backgroundColor: '#c0dbf7' },
       tabBarActiveTintColor: '#182B3A',
       tabBarInactiveTintColor: '#727272',
       tabBarStyle: {
         borderTopWidth: 1,
         borderTopColor: '#121212',
         backgroundColor: '#F1E4D1',
-        height: 60,
-        paddingBottom: 8,
+        height: 52 + bottomPadding,
+        paddingBottom: bottomPadding,
       },
       tabBarLabelStyle: {
         fontSize: 12,

@@ -1,18 +1,23 @@
 import { Tabs } from 'expo-router';
 import { Home, List, Activity, User } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 8);
+
   return (
-    <Tabs screenOptions={{ 
+    <Tabs screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: '#182B3A',
+      sceneStyle: { backgroundColor: '#c0dbf7' },
+      tabBarActiveTintColor: '#162660',
       tabBarInactiveTintColor: '#727272',
       tabBarStyle: {
         borderTopWidth: 1,
-        borderTopColor: '#E9E9E6',
-        backgroundColor: '#FFFFFF',
-        height: 60,
-        paddingBottom: 8,
+        borderTopColor: '#000000',
+        backgroundColor: '#F1E4D1',
+        height: 52 + bottomPadding,
+        paddingBottom: bottomPadding,
       },
       tabBarLabelStyle: {
         fontSize: 12,

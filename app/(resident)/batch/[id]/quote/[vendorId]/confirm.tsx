@@ -1,4 +1,4 @@
-import { View, SafeAreaView } from 'react-native';
+import { View, SafeAreaView, ScrollView } from 'react-native';
 import { Text } from '../../../../../../components/ui/Text';
 import { Button } from '../../../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -14,8 +14,11 @@ export default function VendorSelectionConfirmScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-brand">
-      <View className="flex-1 px-6 items-center justify-center">
-        
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingVertical: 24, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <View className="w-full max-w-xl items-center">
         <View className="w-20 h-20 bg-white/10 rounded-full items-center justify-center mb-8">
           <ShieldAlert size={40} color="#FFFFFF" />
         </View>
@@ -33,10 +36,11 @@ export default function VendorSelectionConfirmScreen() {
             This action will notify all 17 participating residents to confirm their final deals. This cannot be undone.
           </Text>
         </View>
-
-      </View>
+        </View>
+      </ScrollView>
       
       <View className="p-4 bg-brand pb-8">
+        <View className="w-full max-w-4xl self-center">
         <Button 
           title="Confirm & Award" 
           variant="secondary"
@@ -49,6 +53,7 @@ export default function VendorSelectionConfirmScreen() {
           className="bg-transparent border-white/30"
           textStyle={{ color: '#FFFFFF' }}
         />
+        </View>
       </View>
     </SafeAreaView>
   );

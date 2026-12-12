@@ -42,7 +42,7 @@ export default function VendorQuotesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
-      <View className="px-4 pt-6 pb-2 mt-2">
+      <View className="px-4 sm:px-6 pt-6 pb-2 mt-2 w-full max-w-[960px] self-center">
         <Text variant="h2" className="mb-4 font-bold">My Quotes</Text>
         
         {/* Segmented Control */}
@@ -65,12 +65,12 @@ export default function VendorQuotesScreen() {
       <FlatList
         data={quotes.filter(q => q.tab === activeTab)}
         keyExtractor={item => item.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' }}
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/quote/${item.id}`)}>
             <Card className="mb-4">
               <View className="flex-row justify-between items-start mb-1">
-                <Text variant="h3" className="font-semibold">{item.service}</Text>
+                <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
                 <StatusPill 
                   status={item.status} 
                   variant={item.status === 'Accepted' ? 'success' : item.status === 'Revision Requested' ? 'warning' : 'default'} 

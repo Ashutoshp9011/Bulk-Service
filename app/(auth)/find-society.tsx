@@ -27,7 +27,7 @@ export default function FindSocietyScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 px-6 pt-12">
+      <View className="flex-1 px-6 pt-12 w-full max-w-[760px] self-center">
         <Text variant="h2" weight="bold" className="mb-6">
           Your community
         </Text>

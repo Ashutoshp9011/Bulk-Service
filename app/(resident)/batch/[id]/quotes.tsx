@@ -50,7 +50,7 @@ export default function QuoteComparisonScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 40, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
         {quotes.map((quote, index) => (
           <TouchableOpacity 
             key={quote.id} 

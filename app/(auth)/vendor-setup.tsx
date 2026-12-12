@@ -1,4 +1,4 @@
-import { View, SafeAreaView, TextInput, ScrollView } from 'react-native';
+import { View, SafeAreaView, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../../components/ui/Text';
 import { Button } from '../../components/ui/Button';
 import { useState } from 'react';
@@ -24,7 +24,15 @@ export default function VendorSetupScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-6 pt-12" contentContainerStyle={{ paddingBottom: 40 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+        <ScrollView
+          className="flex-1 px-6 pt-12"
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' }}
+          keyboardShouldPersistTaps="handled"
+        >
         <Text variant="h2" weight="bold" className="mb-2">
           Vendor Profile
         </Text>
@@ -86,7 +94,8 @@ export default function VendorSetupScreen() {
           onPress={handleSubmit} 
           disabled={!businessName || !phone || !city}
         />
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
