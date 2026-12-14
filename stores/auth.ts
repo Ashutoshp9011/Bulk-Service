@@ -11,6 +11,7 @@ interface User {
   role: UserRole;
   societyId?: string; // Set when resident joins a society
   isVerified?: boolean; // Vendor verified status
+  isCoordinator?: boolean;
 }
 
 interface AuthState {
