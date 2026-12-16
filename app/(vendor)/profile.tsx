@@ -4,6 +4,7 @@ import { Card } from '../../components/ui/Card';
 import { useAuthStore } from '../../stores/auth';
 import { ChevronRight, LogOut, Star, CheckCircle } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
+import { showNotice } from '../../utils/alert';
 
 export default function VendorProfileScreen() {
   const { user, signOut } = useAuthStore();
@@ -59,6 +60,7 @@ export default function VendorProfileScreen() {
               key={option.id}
               className={`flex-row justify-between items-center p-4 ${index < options.length - 1 ? 'border-b border-border' : ''
                 }`}
+              onPress={() => showNotice(option.title, `${option.title} will be available once connected to the backend.`)}
               activeOpacity={0.7}
             >
               <Text variant="body" className="font-medium">{option.title}</Text>

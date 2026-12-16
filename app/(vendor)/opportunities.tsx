@@ -34,7 +34,7 @@ export default function VendorOpportunitiesScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 960, alignSelf: 'center' }}
         renderItem={({ item }) => (
-          <TouchableOpacity activeOpacity={0.8} onPress={() => {}}>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/opportunity/${item.id}`)}>
             <Card className="mb-4">
               <Text variant="caption" weight="bold" className="text-secondaryText tracking-widest mb-3">
                 {item.service}

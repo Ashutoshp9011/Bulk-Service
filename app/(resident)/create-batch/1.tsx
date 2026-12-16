@@ -18,6 +18,7 @@ const SERVICES = [
 export default function CreateBatchStep1() {
   const router = useRouter();
   const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [selectedVariant, setSelectedVariant] = useState<'Standard Service' | 'Deep Cleaning'>('Standard Service');
 
   const handleContinue = () => {
     if (selectedService) {
@@ -72,12 +73,24 @@ export default function CreateBatchStep1() {
         {selectedService && (
           <View className="mt-6">
             <Text variant="h3" weight="semibold" className="mb-4">Select Variant</Text>
-            <TouchableOpacity className="bg-brand/10 border border-brand p-4 rounded-xl mb-3">
-              <Text variant="body" weight="semibold">Standard Service</Text>
-            </TouchableOpacity>
-            <TouchableOpacity className="bg-surface border border-border p-4 rounded-xl">
-              <Text variant="body" weight="medium">Deep Cleaning</Text>
-            </TouchableOpacity>
+            {(['Standard Service', 'Deep Cleaning'] as const).map((variant) => {
+              const isVariantSelected = selectedVariant === variant;
+              return (
+                <TouchableOpacity
+                  key={variant}
+                  activeOpacity={0.7}
+                  onPress={() => setSelectedVariant(variant)}
+                  className={cn(
+                    'p-4 rounded-xl mb-3 border',
+                    isVariantSelected ? 'bg-brand/10 border-brand' : 'bg-surface border-border'
+                  )}
+                >
+                  <Text variant="body" weight={isVariantSelected ? 'semibold' : 'medium'}>
+                    {variant}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
       </ScrollView>
