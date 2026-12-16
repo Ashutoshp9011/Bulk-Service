@@ -10,6 +10,7 @@ interface User {
   name: string;
   role: UserRole;
   societyId?: string; // Set when resident joins a society
+  residenceDetails?: { block: string; flat: string };
   isVerified?: boolean; // Vendor verified status
   isCoordinator?: boolean;
 }

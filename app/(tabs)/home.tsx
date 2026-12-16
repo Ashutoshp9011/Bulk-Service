@@ -5,12 +5,15 @@ import { Button } from '../../components/ui/Button';
 import { TrendingDown } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
-import { MOCK_BATCHES, MOCK_COMMUNITY_SAVINGS } from '../../services/mock/data';
+import { MOCK_BATCHES, MOCK_COMMUNITY_SAVINGS, MOCK_SOCIETIES } from '../../services/mock/data';
 
 export default function ResidentHomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const isMockMode = process.env.EXPO_PUBLIC_USE_MOCK_DATA === 'true';
+
+  const societyName =
+    MOCK_SOCIETIES.find(s => s.id === user?.societyId)?.name || 'Green Valley Residency';
 
   // Fallback to static mock if not explicitly using mock mode (for pure UI testing)
   const activeBatch = isMockMode ? MOCK_BATCHES[0] : {
@@ -35,8 +38,8 @@ export default function ResidentHomeScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView className="flex-1 px-4 sm:px-6 pt-6" contentContainerStyle={{ paddingBottom: 40, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
-        <Text variant="subtext" className="mb-1">Green Valley Residency</Text>
-        <Text variant="h2" weight="bold" className="mb-6">Hello, Test User</Text>
+        <Text variant="subtext" className="mb-1">{societyName}</Text>
+        <Text variant="h2" weight="bold" className="mb-6">Hello, {user?.name || 'Resident'}</Text>
 
         <Card className="mb-4">
           <Text variant="caption" weight="bold" className="text-secondaryText tracking-widest mb-4">

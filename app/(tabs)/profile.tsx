@@ -4,10 +4,18 @@ import { Card } from '../../components/ui/Card';
 import { useAuthStore } from '../../stores/auth';
 import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
+import { MOCK_SOCIETIES } from '../../services/mock/data';
+import { showNotice } from '../../utils/alert';
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuthStore();
   const router = useRouter();
+
+  const societyName =
+    MOCK_SOCIETIES.find(s => s.id === user?.societyId)?.name || 'Green Valley Residency';
+  const residenceLabel = user?.residenceDetails
+    ? `Block ${user.residenceDetails.block} · Flat ${user.residenceDetails.flat}`
+    : 'Block B · Flat 402';
 
   const handleSignOut = () => {
     signOut();
@@ -48,8 +56,8 @@ export default function ProfileScreen() {
             <Text variant="subtext" className="text-secondaryText mb-1 uppercase tracking-wider font-semibold">
               Residence
             </Text>
-            <Text variant="body" className="font-bold mb-1">Green Valley Residency</Text>
-            <Text variant="body" className="text-secondaryText">Block B · Flat 402</Text>
+            <Text variant="body" className="font-bold mb-1">{societyName}</Text>
+            <Text variant="body" className="text-secondaryText">{residenceLabel}</Text>
           </Card>
         )}
 
@@ -60,6 +68,7 @@ export default function ProfileScreen() {
               className={`flex-row justify-between items-center p-4 ${
                 index < options.length - 1 ? 'border-b border-border' : ''
               }`}
+              onPress={() => showNotice(option.title, `${option.title} will be available once connected to the backend.`)}
               activeOpacity={0.7}
             >
               <Text variant="body" className="font-medium">{option.title}</Text>

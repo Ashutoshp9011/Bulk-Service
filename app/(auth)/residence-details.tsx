@@ -16,7 +16,10 @@ export default function ResidenceDetailsScreen() {
     if (!block || !flat) return;
     
     // In real app, call API to join society
-    updateUser({ societyId: societyId as string });
+    updateUser({
+      societyId: societyId as string,
+      residenceDetails: { block: block.trim(), flat: flat.trim() }
+    });
     
     // On success, redirect to home
     router.replace('/(tabs)/home');

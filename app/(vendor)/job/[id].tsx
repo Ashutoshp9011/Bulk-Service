@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, MapPin, Phone, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
+import { showNotice } from '../../../utils/alert';
 
 export default function JobExecutionScreen() {
   const { id } = useLocalSearchParams();
@@ -96,7 +97,10 @@ export default function JobExecutionScreen() {
               <Text variant="subtext" className="text-secondaryText mb-0.5">Resident</Text>
               <Text variant="body" className="font-medium">{job.currentUnit.resident}</Text>
             </View>
-            <TouchableOpacity className="flex-row items-center bg-surface px-4 py-2 rounded-full border border-border">
+            <TouchableOpacity
+              onPress={() => showNotice('Call Resident', `Contact ${job.currentUnit.resident} (${job.currentUnit.home})`)}
+              className="flex-row items-center bg-surface px-4 py-2 rounded-full border border-border"
+            >
               <Phone size={14} color="#182B3A" className="mr-2" />
               <Text variant="body" className="font-semibold">Call</Text>
             </TouchableOpacity>

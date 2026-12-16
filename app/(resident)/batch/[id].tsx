@@ -6,6 +6,8 @@ import { StatusPill } from '../../../components/ui/StatusPill';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Users, Receipt, CalendarClock } from 'lucide-react-native';
 import { useAuthStore } from '../../../stores/auth';
+import { MOCK_BATCHES } from '../../../services/mock/data';
+import { showNotice } from '../../../utils/alert';
 
 export default function BatchDetailScreen() {
   const { id } = useLocalSearchParams();
@@ -13,9 +15,22 @@ export default function BatchDetailScreen() {
   const { user } = useAuthStore();
 
   const isCoordinator = user?.isCoordinator;
+  const isMockMode = process.env.EXPO_PUBLIC_USE_MOCK_DATA === 'true';
+  const mockBatch = isMockMode ? MOCK_BATCHES.find(b => b.id === id) || MOCK_BATCHES[0] : null;
 
-  // Mock data
-  const batch = {
+  const batch = mockBatch ? {
+    serviceName: mockBatch.serviceName,
+    societyName: mockBatch.societyName,
+    status: mockBatch.status === 'COLLECTING' ? 'Collecting Demand' : 'Vendor Selected',
+    joinedCount: mockBatch.joinedCount,
+    targetCount: mockBatch.targetCount,
+    expectedRateRange: `${mockBatch.expectedRateRange} / unit`,
+    typicalIndividualPrice: mockBatch.typicalIndividualPrice,
+    joinDeadline: mockBatch.joinDeadline,
+    serviceWindow: mockBatch.serviceWindow,
+    totalUnits: mockBatch.totalUnits,
+    vendorsInterested: 4
+  } : {
     serviceName: 'AC Service',
     societyName: 'Green Valley Residency',
     status: 'Collecting Demand',
@@ -25,7 +40,6 @@ export default function BatchDetailScreen() {
     typicalIndividualPrice: '₹650–₹750',
     joinDeadline: '20 Sep · 8:00 PM',
     serviceWindow: '22–24 Sep',
-    // Coordinator specific metrics
     totalUnits: 27,
     vendorsInterested: 4
   };
@@ -99,6 +113,7 @@ export default function BatchDetailScreen() {
 
               <TouchableOpacity 
                 activeOpacity={0.7}
+                onPress={() => showNotice('Edit Deadline', `Current deadline: ${batch.joinDeadline}`)}
                 className="flex-row items-center bg-surface p-4 rounded-xl border border-border"
               >
                 <CalendarClock size={20} color="#182B3A" className="mr-3" />
