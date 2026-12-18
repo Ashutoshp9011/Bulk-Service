@@ -1,15 +1,29 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from google.oauth2 import id_token
-from google.auth.transport import requests
-from pydantic import BaseModel
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+from pydantic import BaseModel, model_validator
+
+from app.api.deps import get_current_active_user
 from app.config import settings
-from app.repositories import UserRepository, get_user_repo
-from app.schemas.user import UserDB, UserCreate, UserRole
-from app.security.jwt import create_access_token, create_refresh_token
+from app.repositories import (
+    RefreshSessionRepository,
+    UserRepository,
+    get_refresh_session_repo,
+    get_user_repo,
+)
+from app.schemas.user import UserDB, UserRole
+from app.security.jwt import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_token,
+)
 
 router = APIRouter()
+
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -17,63 +31,176 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user: UserDB
 
+
 class GoogleLoginRequest(BaseModel):
-    id_token: str
-    role: UserRole
+    id_token: Optional[str] = None
+    token: Optional[str] = None
+    role: UserRole = UserRole.resident
 
-@router.post("/google", response_model=TokenResponse)
-async def google_login(
-    request: GoogleLoginRequest, 
-    user_repo: UserRepository = Depends(get_user_repo)
-):
+    @model_validator(mode="after")
+    def validate_token_present(self) -> "GoogleLoginRequest":
+        raw_token = (self.id_token or self.token or "").strip()
+        if not raw_token:
+            raise ValueError("id_token is required")
+        self.id_token = raw_token
+        return self
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+
+def _verify_google_id_token(raw_token: str) -> dict:
     try:
-        # Verify the Google ID token
         idinfo = id_token.verify_oauth2_token(
-            request.id_token, 
-            requests.Request(), 
-            None # Allow all audiences, filter later if needed
+            raw_token,
+            google_requests.Request(),
+            None,
         )
-        
-        if idinfo['aud'] not in settings.google_allowed_client_ids_list:
-            raise ValueError("Invalid audience")
-            
-        email = idinfo['email']
-        name = idinfo.get('name', '')
-        google_id = idinfo['sub']
-        picture = idinfo.get('picture')
-
-        # Check if user exists
-        user_data = await user_repo.get_by_email(email)
-        
-        if not user_data:
-            # Create new user
-            new_user = {
-                "email": email,
-                "name": name,
-                "role": request.role,
-                "google_id": google_id,
-                "picture": picture,
-                "is_coordinator": False,
-                "rating": 0.0,
-                "jobs_completed": 0,
-                "service_categories": []
-            }
-            user_data = await user_repo.create(new_user)
-            
-        user = UserDB(**user_data)
-        
-        # Create tokens
-        access_token = create_access_token(subject=str(user.id))
-        refresh_token = create_refresh_token(subject=str(user.id))
-        
-        return {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "user": user
-        }
-        
-    except ValueError as e:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {str(e)}",
+            detail=f"Invalid Google token: {str(exc)}",
+        ) from None
+
+    allowed_audiences = settings.google_allowed_client_ids_list
+    if idinfo.get("aud") not in allowed_audiences:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google token audience",
         )
+
+    if idinfo.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google token issuer",
+        )
+
+    if not idinfo.get("email") or not idinfo.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google token payload missing required claims",
+        )
+    return idinfo
+
+
+async def _issue_token_pair(
+    user: UserDB,
+    session_repo: RefreshSessionRepository,
+) -> TokenResponse:
+    access_token = create_access_token(subject=str(user.id))
+    refresh_token = create_refresh_token(subject=str(user.id))
+    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_DAYS)
+    await session_repo.create_session(
+        user_id=str(user.id),
+        token_hash=hash_token(refresh_token),
+        expires_at=expires_at,
+    )
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user=user,
+    )
+
+
+@router.post("/google", response_model=TokenResponse, summary="Login or register with Google ID token")
+async def google_login(
+    request: GoogleLoginRequest,
+    user_repo: UserRepository = Depends(get_user_repo),
+    session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+):
+    idinfo = _verify_google_id_token(request.id_token or "")
+    email = idinfo["email"]
+    name = idinfo.get("name") or email.split("@")[0]
+    google_id = idinfo["sub"]
+    picture = idinfo.get("picture")
+
+    user_data = await user_repo.get_by_google_id(google_id)
+    if not user_data:
+        user_data = await user_repo.get_by_email(email)
+
+    now = datetime.now(timezone.utc)
+    if not user_data:
+        new_user = {
+            "email": email,
+            "name": name,
+            "role": request.role.value,
+            "google_id": google_id,
+            "google_sub": google_id,
+            "picture": picture,
+            "is_coordinator": False,
+            "is_verified": False,
+            "rating": 0.0,
+            "jobs_completed": 0,
+            "service_categories": [],
+            "service_pincodes": [],
+            "status": "active",
+            "created_at": now,
+            "updated_at": now,
+        }
+        user_data = await user_repo.create(new_user)
+    else:
+        if user_data.get("status", "active") != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is inactive or suspended",
+            )
+        if not user_data.get("google_id"):
+            user_data = await user_repo.update(
+                str(user_data["_id"]),
+                {"google_id": google_id, "google_sub": google_id, "updated_at": now},
+            )
+
+    user = UserDB(**user_data)
+    return await _issue_token_pair(user, session_repo)
+
+
+@router.post("/refresh", response_model=TokenResponse, summary="Rotate refresh token and issue new access token")
+async def refresh_access_token(
+    request: RefreshTokenRequest,
+    user_repo: UserRepository = Depends(get_user_repo),
+    session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+):
+    payload = decode_token(request.refresh_token, expected_type="refresh")
+    user_id = str(payload["sub"])
+    token_hash = hash_token(request.refresh_token)
+
+    session = await session_repo.get_active_by_hash(token_hash)
+    if not session or session.get("user_id") != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh session is invalid or revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user_data = await user_repo.get_by_id(user_id)
+    if not user_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account no longer exists",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if user_data.get("status", "active") != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive or suspended",
+        )
+
+    await session_repo.revoke_by_hash(token_hash)
+    user = UserDB(**user_data)
+    return await _issue_token_pair(user, session_repo)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Revoke a refresh token session")
+async def logout(
+    request: RefreshTokenRequest,
+    session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+):
+    decode_token(request.refresh_token, expected_type="refresh")
+    await session_repo.revoke_by_hash(hash_token(request.refresh_token))
+    return None
+
+
+@router.get("/me", response_model=UserDB, summary="Get currently authenticated user")
+async def get_me(current_user: UserDB = Depends(get_current_active_user)):
+    return current_user

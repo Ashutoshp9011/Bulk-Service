@@ -1,0 +1,26 @@
+# Environments
+.env
+.env*.local
+
+# Python virtual environments & bytecode
+.venv/
+venv/
+env/
+.venv_backup_*/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Mobile / Node
+node_modules/
+.expo/
+dist/
+web-build/
+npm-debug.log*
+yarn-error.log*
+
+# IDEs & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
