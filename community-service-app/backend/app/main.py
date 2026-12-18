@@ -1,9 +1,10 @@
-import logging
 from contextlib import asynccontextmanager
+import logging
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
 
 from app.api.routers import api_router
 from app.config import settings
@@ -32,7 +33,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    lifespan=lifespan
+    description="Community bulk-service coordination API for residents, coordinators, and verified vendors.",
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -43,10 +46,39 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.exception_handler(PyMongoError)
+async def pymongo_exception_handler(request: Request, exc: PyMongoError):
+    logger.error(
+        "Database error on %s %s (%s).",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Database service temporarily unavailable"},
+    )
+
+
+@app.exception_handler(RuntimeError)
+async def runtime_exception_handler(request: Request, exc: RuntimeError):
+    logger.error(
+        "Runtime error on %s %s (%s).",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Service temporarily unavailable"},
+    )
+
+
 app.include_router(api_router, prefix="/api/v1")
 
 
-@app.get("/health")
+@app.get("/health", tags=["health"], summary="Check API and MongoDB Atlas connectivity")
 async def health_check():
     db_ok = await ping_db()
     if not db_ok:

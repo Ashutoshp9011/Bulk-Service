@@ -1,31 +1,66 @@
-from .base import BaseRepository
-from .repositories import UserRepository, SocietyRepository, BatchRepository, QuoteRepository
 from app.database.connection import get_db
 
+from .base import BaseRepository
+from .repositories import (
+    BatchParticipantRepository,
+    BatchRepository,
+    QuoteRepository,
+    RefreshSessionRepository,
+    ServiceTemplateRepository,
+    SocietyMemberRepository,
+    SocietyRepository,
+    UserRepository,
+)
+
+
 def get_user_repo() -> UserRepository:
-    db = get_db()
-    return UserRepository(db.users)
+    return UserRepository(get_db().users)
+
 
 def get_society_repo() -> SocietyRepository:
-    db = get_db()
-    return SocietyRepository(db.societies)
+    return SocietyRepository(get_db().societies)
+
+
+def get_society_member_repo() -> SocietyMemberRepository:
+    return SocietyMemberRepository(get_db().society_members)
+
+
+def get_service_template_repo() -> ServiceTemplateRepository:
+    return ServiceTemplateRepository(get_db().service_templates)
+
 
 def get_batch_repo() -> BatchRepository:
-    db = get_db()
-    return BatchRepository(db.batches)
+    return BatchRepository(get_db().batches)
+
+
+def get_batch_participant_repo() -> BatchParticipantRepository:
+    return BatchParticipantRepository(get_db().batch_participants)
+
 
 def get_quote_repo() -> QuoteRepository:
-    db = get_db()
-    return QuoteRepository(db.quotes)
+    return QuoteRepository(get_db().vendor_quotes)
+
+
+def get_refresh_session_repo() -> RefreshSessionRepository:
+    return RefreshSessionRepository(get_db().sessions)
+
 
 __all__ = [
     "BaseRepository",
     "UserRepository",
     "SocietyRepository",
+    "SocietyMemberRepository",
+    "ServiceTemplateRepository",
     "BatchRepository",
+    "BatchParticipantRepository",
     "QuoteRepository",
+    "RefreshSessionRepository",
     "get_user_repo",
     "get_society_repo",
+    "get_society_member_repo",
+    "get_service_template_repo",
     "get_batch_repo",
-    "get_quote_repo"
+    "get_batch_participant_repo",
+    "get_quote_repo",
+    "get_refresh_session_repo",
 ]
