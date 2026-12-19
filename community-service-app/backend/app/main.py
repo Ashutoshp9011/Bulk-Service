@@ -9,12 +9,19 @@ from pymongo.errors import PyMongoError
 from app.api.routers import api_router
 from app.config import settings
 from app.database.connection import close_mongo_connection, get_db, ping_db
+from app.security.rate_limit import (
+    classify_rate_limit,
+    get_client_ip,
+    rate_limit_exceeded_response,
+    rate_limiter,
+)
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    rate_limiter.clear()
     try:
         get_db()
         if await ping_db():
@@ -28,6 +35,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.error("MongoDB initialization error during startup (%s).", type(exc).__name__)
     yield
+    rate_limiter.clear()
     await close_mongo_connection()
 
 
@@ -37,6 +45,35 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def enforce_rate_limits(request: Request, call_next):
+    classification = classify_rate_limit(
+        method=request.method,
+        path=request.url.path,
+        auth_limit=settings.RATE_LIMIT_AUTH_MAX_REQUESTS,
+        write_limit=settings.RATE_LIMIT_WRITE_MAX_REQUESTS,
+        read_limit=settings.RATE_LIMIT_READ_MAX_REQUESTS,
+    )
+    if classification is None:
+        return await call_next(request)
+
+    tier, limit = classification
+    client_ip = get_client_ip(request, trust_proxy_headers=settings.TRUST_PROXY_HEADERS)
+    allowed, remaining, retry_after = rate_limiter.check(
+        key=(client_ip, tier),
+        limit=limit,
+        window_seconds=settings.RATE_LIMIT_WINDOW_SECONDS,
+    )
+    if not allowed:
+        return rate_limit_exceeded_response(limit=limit, retry_after=retry_after)
+
+    response = await call_next(request)
+    response.headers["X-RateLimit-Limit"] = str(limit)
+    response.headers["X-RateLimit-Remaining"] = str(remaining)
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

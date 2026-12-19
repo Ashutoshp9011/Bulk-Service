@@ -21,10 +21,15 @@ async def setup_indexes(db):
     await db.sessions.create_index("token_hash", unique=True)
     await db.sessions.create_index("expires_at", expireAfterSeconds=0)
 
-    # Society Members
+    # Society Members (one active society per resident)
     await db.society_members.create_index(
         [("society_id", ASCENDING), ("user_id", ASCENDING)], unique=True
     )
+    await db.society_members.create_index("user_id", unique=True)
+
+    # Audit Logs
+    await db.audit_logs.create_index([("entity_type", ASCENDING), ("entity_id", ASCENDING), ("created_at", DESCENDING)])
+    await db.audit_logs.create_index([("society_id", ASCENDING), ("created_at", DESCENDING)])
 
     # Vendors (optional supplementary profile collection)
     await db.vendors.create_index("user_id", unique=True)

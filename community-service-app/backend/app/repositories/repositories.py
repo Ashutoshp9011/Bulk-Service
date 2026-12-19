@@ -3,6 +3,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 
 from app.repositories.base import BaseRepository
 
@@ -15,6 +16,25 @@ class UserRepository(BaseRepository):
         return await self.collection.find_one(
             {"$or": [{"google_id": google_id}, {"google_sub": google_id}]}
         )
+
+    async def set_role_atomic(
+        self, user_id: str, role: str, now: datetime
+    ) -> Optional[Dict[str, Any]]:
+        """Update role only while user has no finalized coordinator, vendor, or society state."""
+        if not ObjectId.is_valid(user_id):
+            return None
+        result = await self.collection.update_one(
+            {
+                "_id": ObjectId(user_id),
+                "is_coordinator": {"$ne": True},
+                "is_verified": {"$ne": True},
+                "$or": [{"society_id": None}, {"society_id": {"$exists": False}}],
+            },
+            {"$set": {"role": role, "role_selected": True, "updated_at": now}},
+        )
+        if result.matched_count == 0:
+            return None
+        return await self.get_by_id(user_id)
 
 
 class SocietyRepository(BaseRepository):
@@ -46,11 +66,23 @@ class SocietyMemberRepository(BaseRepository):
     async def get_by_user(self, user_id: str) -> List[Dict[str, Any]]:
         return await self.get_all({"user_id": user_id}, limit=100)
 
+    async def get_by_society(self, society_id: str) -> List[Dict[str, Any]]:
+        return await self.get_all({"society_id": society_id}, limit=500)
+
     async def get_membership(
         self, society_id: str, user_id: str
     ) -> Optional[Dict[str, Any]]:
         return await self.collection.find_one(
             {"society_id": society_id, "user_id": user_id}
+        )
+
+    async def update_unit_for_user(
+        self, society_id: str, user_id: str, block: str, flat_number: str
+    ) -> Optional[Dict[str, Any]]:
+        return await self.collection.find_one_and_update(
+            {"society_id": society_id, "user_id": user_id},
+            {"$set": {"block": block, "flat_number": flat_number}},
+            return_document=ReturnDocument.AFTER,
         )
 
 
@@ -75,11 +107,67 @@ class BatchRepository(BaseRepository):
     ) -> Optional[Dict[str, Any]]:
         if not ObjectId.is_valid(batch_id):
             return None
-        await self.collection.update_one(
-            {"_id": ObjectId(batch_id)},
-            {"$inc": {"joined_count": 1, "total_units": unit_delta}},
+        return await self.collection.find_one_and_update(
+            {"_id": ObjectId(batch_id), "status": "COLLECTING"},
+            {
+                "$inc": {"joined_count": 1, "total_units": unit_delta},
+                "$set": {"updated_at": datetime.now(timezone.utc)},
+            },
+            return_document=ReturnDocument.AFTER,
         )
-        return await self.get_by_id(batch_id)
+
+    async def decrement_participation(
+        self, batch_id: str, unit_delta: int
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(batch_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(batch_id),
+                "joined_count": {"$gte": 1},
+                "total_units": {"$gte": unit_delta},
+            },
+            {
+                "$inc": {"joined_count": -1, "total_units": -unit_delta},
+                "$set": {"updated_at": datetime.now(timezone.utc)},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def increment_vendors_interested(
+        self, batch_id: str
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(batch_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {"_id": ObjectId(batch_id)},
+            {
+                "$inc": {"vendors_interested": 1},
+                "$set": {"updated_at": datetime.now(timezone.utc)},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def transition_status(
+        self,
+        batch_id: str,
+        allowed_statuses: List[str],
+        new_status: str,
+        extra_set: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(batch_id):
+            return None
+        updates: Dict[str, Any] = {
+            "status": new_status,
+            "updated_at": datetime.now(timezone.utc),
+        }
+        if extra_set:
+            updates.update(extra_set)
+        return await self.collection.find_one_and_update(
+            {"_id": ObjectId(batch_id), "status": {"$in": allowed_statuses}},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
 
 
 class BatchParticipantRepository(BaseRepository):
@@ -93,13 +181,54 @@ class BatchParticipantRepository(BaseRepository):
             {"batch_id": batch_id, "user_id": user_id}
         )
 
+    async def get_joined_batch_ids(
+        self, batch_ids: List[str], user_id: str
+    ) -> set[str]:
+        if not batch_ids:
+            return set()
+        cursor = self.collection.find(
+            {"batch_id": {"$in": batch_ids}, "user_id": user_id},
+            {"batch_id": 1},
+        )
+        docs = await cursor.to_list(length=len(batch_ids))
+        return {str(d["batch_id"]) for d in docs if d.get("batch_id")}
+
+    async def delete_membership(
+        self, batch_id: str, user_id: str
+    ) -> Optional[Dict[str, Any]]:
+        return await self.collection.find_one_and_delete(
+            {"batch_id": batch_id, "user_id": user_id}
+        )
+
 
 class QuoteRepository(BaseRepository):
     async def get_by_batch(self, batch_id: str) -> List[Dict[str, Any]]:
         return await self.get_all({"batch_id": batch_id})
 
-    async def get_by_vendor(self, vendor_id: str) -> List[Dict[str, Any]]:
-        return await self.get_all({"vendor_id": vendor_id})
+    async def get_by_vendor(
+        self,
+        vendor_id: str,
+        skip: int = 0,
+        limit: int = 50,
+        status: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        query: Dict[str, Any] = {"vendor_id": vendor_id}
+        if status:
+            query["status"] = status
+        return await self.get_all(
+            query,
+            limit=limit,
+            skip=skip,
+            sort=[("updated_at", -1), ("_id", -1)],
+        )
+
+    async def count_by_vendor(
+        self, vendor_id: str, status: Optional[str] = None
+    ) -> int:
+        query: Dict[str, Any] = {"vendor_id": vendor_id}
+        if status:
+            query["status"] = status
+        return await self.count(query)
 
     async def get_by_batch_and_vendor(
         self, batch_id: str, vendor_id: str
@@ -134,3 +263,33 @@ class RefreshSessionRepository(BaseRepository):
             {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},
         )
         return result.modified_count > 0
+
+    async def revoke_all_for_user(self, user_id: str) -> int:
+        result = await self.collection.update_many(
+            {"user_id": user_id, "revoked": {"$ne": True}},
+            {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},
+        )
+        return result.modified_count
+
+
+class AuditLogRepository(BaseRepository):
+    async def record(
+        self,
+        actor_id: str,
+        action: str,
+        entity_type: str,
+        entity_id: str,
+        society_id: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        return await self.create(
+            {
+                "actor_id": actor_id,
+                "action": action,
+                "entity_type": entity_type,
+                "entity_id": entity_id,
+                "society_id": society_id,
+                "details": details or {},
+                "created_at": datetime.now(timezone.utc),
+            }
+        )

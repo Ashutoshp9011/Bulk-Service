@@ -22,6 +22,7 @@ def _make_google_payload(sub: str, email: str, name: str) -> dict:
     return {
         "sub": sub,
         "email": email,
+        "email_verified": True,
         "name": name,
         "picture": "https://example.com/avatar.png",
         "aud": aud,
@@ -356,6 +357,14 @@ class TestBackendAPI(unittest.TestCase):
 
         self._promote_user(coord_id, {"is_coordinator": True, "society_id": self.society_id})
         self._promote_user(verified_vendor_id, {"is_verified": True})
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/societies/{self.society_id}/join",
+                headers=res_headers,
+                json={"block": "A", "flat_number": "102"},
+            ).status_code,
+            201,
+        )
 
         bad_batch = dict(batch_payload, target_count=0)
         self.assertEqual(
