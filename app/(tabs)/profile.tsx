@@ -4,21 +4,37 @@ import { Card } from '../../components/ui/Card';
 import { useAuthStore } from '../../stores/auth';
 import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
+import { IS_MOCK_MODE } from '../../services/config';
 import { MOCK_SOCIETIES } from '../../services/mock/data';
+import { useMySocietyMembershipsQuery, useSocietyDetailQuery } from '../../services/api/hooks';
 import { showNotice } from '../../utils/alert';
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuthStore();
   const router = useRouter();
 
-  const societyName =
-    MOCK_SOCIETIES.find(s => s.id === user?.societyId)?.name || 'Green Valley Residency';
-  const residenceLabel = user?.residenceDetails
-    ? `Block ${user.residenceDetails.block} · Flat ${user.residenceDetails.flat}`
-    : 'Block B · Flat 402';
+  const { data: society } = useSocietyDetailQuery(user?.societyId);
+  const { data: memberships } = useMySocietyMembershipsQuery(user?.role === 'resident');
 
-  const handleSignOut = () => {
-    signOut();
+  const activeMembership = memberships?.[0];
+
+  const societyName = IS_MOCK_MODE
+    ? MOCK_SOCIETIES.find((s) => s.id === user?.societyId)?.name || 'Green Valley Residency'
+    : society?.name || (user?.societyId ? 'Joined Society' : 'No society joined');
+
+  const residenceLabel = user?.residenceDetails
+    ? [
+        user.residenceDetails.block ? `Block ${user.residenceDetails.block}` : null,
+        `Flat ${user.residenceDetails.flat}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : activeMembership
+    ? `Block ${activeMembership.block} · Flat ${activeMembership.flat_number}`
+    : user?.unitNumber || 'Unit not set';
+
+  const handleSignOut = async () => {
+    await signOut();
     router.replace('/(auth)/login');
   };
 
@@ -31,8 +47,10 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 sm:px-6 py-8" contentContainerStyle={{ paddingBottom: 32, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
-        
+      <ScrollView
+        className="flex-1 px-4 sm:px-6 py-8"
+        contentContainerStyle={{ paddingBottom: 32, width: '100%', maxWidth: 960, alignSelf: 'center' }}
+      >
         <View className="items-center mb-8">
           <View className="w-20 h-20 bg-brand rounded-full items-center justify-center mb-4">
             <Text variant="h2" className="text-white font-bold">
@@ -40,8 +58,10 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Text variant="h2" className="font-bold mb-1">{user?.name || 'User'}</Text>
-          <Text variant="body" className="text-secondaryText mb-2">Google account</Text>
-          
+          <Text variant="body" className="text-secondaryText mb-2">
+            {user?.email || 'Google account'}
+          </Text>
+
           {user?.role === 'resident' && (
             <View className="flex-row items-center mt-2 px-3 py-1 bg-brand/10 rounded-full">
               <Text variant="subtext" className="font-semibold text-brand">
@@ -63,12 +83,12 @@ export default function ProfileScreen() {
 
         <View className="bg-surface rounded-2xl overflow-hidden border border-border mb-6">
           {options.map((option, index) => (
-            <TouchableOpacity 
+            <TouchableOpacity
               key={option.id}
               className={`flex-row justify-between items-center p-4 ${
                 index < options.length - 1 ? 'border-b border-border' : ''
               }`}
-              onPress={() => showNotice(option.title, `${option.title} will be available once connected to the backend.`)}
+              onPress={() => showNotice(option.title, `Community Bulk Service ${option.title}.`)}
               activeOpacity={0.7}
             >
               <Text variant="body" className="font-medium">{option.title}</Text>
@@ -77,7 +97,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <TouchableOpacity 
+        <TouchableOpacity
           className="flex-row justify-center items-center py-4 rounded-xl bg-[#162660] border border-black"
           onPress={handleSignOut}
           activeOpacity={0.7}
@@ -85,7 +105,6 @@ export default function ProfileScreen() {
           <LogOut size={20} color="#FFFFFF" className="mr-2" />
           <Text variant="body" className="text-white font-bold">Sign Out</Text>
         </TouchableOpacity>
-
       </ScrollView>
     </SafeAreaView>
   );

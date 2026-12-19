@@ -1,95 +1,126 @@
-import { View, SafeAreaView, ScrollView } from 'react-native';
+import { View, SafeAreaView, ScrollView, ActivityIndicator } from 'react-native';
 import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, Star, ShieldCheck } from 'lucide-react-native';
+import { CheckCircle2, ShieldCheck } from 'lucide-react-native';
+import { IS_MOCK_MODE } from '../../../services/config';
+import { useBatchDetailQuery, useBatchQuotesQuery } from '../../../services/api/hooks';
+import { showNotice } from '../../../utils/alert';
 
 export default function ResidentFinalDealScreen() {
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const batchId = typeof id === 'string' ? id : '';
   const router = useRouter();
 
-  // Mock data for this screen
-  const deal = {
-    serviceName: 'AC Service',
-    vendorName: 'CoolCare Services',
-    pricePerUnit: 450,
-    rating: 4.8,
-    warranty: '30-day warranty',
-    userUnits: 2,
-  };
+  const { data: batch, isLoading: batchLoading } = useBatchDetailQuery(batchId);
+  const { data: quotes, isLoading: quotesLoading } = useBatchQuotesQuery(batchId);
 
-  const total = deal.pricePerUnit * deal.userUnits;
+  const acceptedQuote = quotes?.find(
+    (q) => q._id === batch?.selected_quote_id || q.status === 'ACCEPTED'
+  );
+
+  const deal = IS_MOCK_MODE
+    ? {
+        serviceName: 'AC Service',
+        vendorName: 'CoolCare Services',
+        pricePerUnit: 450,
+        warranty: '30-day warranty',
+        userUnits: 2,
+      }
+    : batch && acceptedQuote
+    ? {
+        serviceName: batch.service_name,
+        vendorName: `Vendor ${acceptedQuote.vendor_id.slice(-6)}`,
+        pricePerUnit: acceptedQuote.price_per_unit,
+        warranty: `${acceptedQuote.warranty_days}-day warranty`,
+        userUnits: 1,
+      }
+    : null;
+
+  const isLoading = !IS_MOCK_MODE && (batchLoading || quotesLoading);
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <ScrollView className="flex-1 px-4 py-6" contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 880, alignSelf: 'center' }}>
-        
-        <View className="items-center mb-8 mt-4">
-          <View className="w-16 h-16 bg-positive/10 rounded-full items-center justify-center mb-4">
-            <CheckCircle2 size={32} color="#35765A" />
-          </View>
-          <Text variant="h2" className="text-center font-bold mb-2">
-            Community deal confirmed
-          </Text>
-          <Text variant="body" className="text-secondaryText text-center">
-            Your coordinator has secured a vendor for the {deal.serviceName} batch.
-          </Text>
+      {isLoading ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#182B3A" />
         </View>
-
-        <Card className="mb-6 border-positive/30 bg-positive/5">
-          <Text variant="h3" className="font-bold mb-4">{deal.vendorName}</Text>
-          
-          <View className="flex-row items-center mb-3">
-            <Text variant="h2" className="text-positive font-bold mr-2">
-              ₹{deal.pricePerUnit}
+      ) : !deal ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Card className="w-full max-w-md items-center py-6">
+            <Text variant="body" className="text-secondaryText text-center mb-4">
+              No vendor has been selected for this batch yet.
             </Text>
-            <Text variant="subtext" className="text-secondaryText">per AC</Text>
-          </View>
-          
-          <View className="flex-row items-center mb-2">
-            <Star size={16} color="#F59E0B" className="mr-2" />
-            <Text variant="body">{deal.rating} rating</Text>
-          </View>
-          
-          <View className="flex-row items-center">
-            <ShieldCheck size={16} color="#35765A" className="mr-2" />
-            <Text variant="body">{deal.warranty}</Text>
-          </View>
-        </Card>
+            <Button title="Back to Batches" variant="secondary" onPress={() => router.replace('/(tabs)/batches')} />
+          </Card>
+        </View>
+      ) : (
+        <>
+          <ScrollView
+            className="flex-1 px-4 py-6"
+            contentContainerStyle={{ paddingBottom: 24, width: '100%', maxWidth: 880, alignSelf: 'center' }}
+          >
+            <View className="items-center mb-8 mt-4">
+              <View className="w-16 h-16 bg-positive/10 rounded-full items-center justify-center mb-4">
+                <CheckCircle2 size={32} color="#35765A" />
+              </View>
+              <Text variant="h2" className="text-center font-bold mb-2">
+                Community deal confirmed
+              </Text>
+              <Text variant="body" className="text-secondaryText text-center">
+                Your coordinator has secured a vendor for the {deal.serviceName} batch.
+              </Text>
+            </View>
 
-        <Text variant="subtext" className="text-secondaryText mb-3 uppercase tracking-wider font-semibold ml-1">
-          Your Requirement
-        </Text>
-        
-        <Card className="mb-8">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text variant="body">{deal.serviceName}</Text>
-            <Text variant="body" className="font-semibold">{deal.userUnits} units</Text>
-          </View>
-          
-          <View className="h-px bg-border w-full mb-4" />
-          
-          <View className="flex-row justify-between items-center">
-            <Text variant="body" className="font-semibold">Estimated Total</Text>
-            <Text variant="h3" className="font-bold">₹{total}</Text>
-          </View>
-        </Card>
+            <Card className="mb-6 border-positive/30 bg-positive/5">
+              <Text variant="h3" className="font-bold mb-4">{deal.vendorName}</Text>
 
-      </ScrollView>
+              <View className="flex-row items-center mb-3">
+                <Text variant="h2" className="text-positive font-bold mr-2">
+                  ₹{deal.pricePerUnit}
+                </Text>
+                <Text variant="subtext" className="text-secondaryText">per unit</Text>
+              </View>
 
-      <View className="p-4 bg-surface border-t border-border">
-        <Button 
-          title="Confirm Service" 
-          onPress={() => router.push(`/(resident)/slot/${id}`)} 
-          className="mb-3"
-        />
-        <Button 
-          title="Leave Batch" 
-          variant="outline"
-          onPress={() => router.replace('/(tabs)/batches')} 
-        />
-      </View>
+              <View className="flex-row items-center">
+                <ShieldCheck size={16} color="#35765A" className="mr-2" />
+                <Text variant="body">{deal.warranty}</Text>
+              </View>
+            </Card>
+
+            <Card className="mb-8">
+              <View className="flex-row justify-between items-center">
+                <Text variant="body" className="font-semibold">Batch Price per Unit</Text>
+                <Text variant="h3" className="font-bold">₹{deal.pricePerUnit}</Text>
+              </View>
+            </Card>
+          </ScrollView>
+
+          <View className="p-4 bg-surface border-t border-border">
+            <Button
+              title={IS_MOCK_MODE ? 'Confirm Service' : 'Done'}
+              onPress={() => {
+                if (IS_MOCK_MODE) {
+                  router.push(`/(resident)/slot/${batchId}`);
+                } else {
+                  showNotice(
+                    'Deal Locked',
+                    'Your coordinator has locked the winning quote. Slot scheduling API endpoints are not yet enabled on the backend.'
+                  );
+                  router.replace('/(tabs)/batches');
+                }
+              }}
+              className="mb-3"
+            />
+            <Button
+              title="Back to Batches"
+              variant="outline"
+              onPress={() => router.replace('/(tabs)/batches')}
+            />
+          </View>
+        </>
+      )}
     </SafeAreaView>
   );
 }
