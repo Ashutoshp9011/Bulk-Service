@@ -2,6 +2,7 @@ from app.database.connection import get_db
 
 from .base import BaseRepository
 from .repositories import (
+    AuditLogRepository,
     BatchParticipantRepository,
     BatchRepository,
     QuoteRepository,
@@ -45,6 +46,10 @@ def get_refresh_session_repo() -> RefreshSessionRepository:
     return RefreshSessionRepository(get_db().sessions)
 
 
+def get_audit_log_repo() -> AuditLogRepository:
+    return AuditLogRepository(get_db().audit_logs)
+
+
 __all__ = [
     "BaseRepository",
     "UserRepository",
@@ -55,6 +60,7 @@ __all__ = [
     "BatchParticipantRepository",
     "QuoteRepository",
     "RefreshSessionRepository",
+    "AuditLogRepository",
     "get_user_repo",
     "get_society_repo",
     "get_society_member_repo",
@@ -63,4 +69,5 @@ __all__ = [
     "get_batch_participant_repo",
     "get_quote_repo",
     "get_refresh_session_repo",
+    "get_audit_log_repo",
 ]

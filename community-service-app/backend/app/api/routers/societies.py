@@ -3,12 +3,15 @@ from typing import List
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import get_current_active_user, require_resident
 from app.repositories import (
+    AuditLogRepository,
     SocietyMemberRepository,
     SocietyRepository,
     UserRepository,
+    get_audit_log_repo,
     get_society_member_repo,
     get_society_repo,
     get_user_repo,
@@ -69,7 +72,7 @@ async def get_society(
     "/{society_id}/join",
     response_model=SocietyMemberDB,
     status_code=status.HTTP_201_CREATED,
-    summary="Join a residential society as a resident",
+    summary="Join a residential society as a resident (one active society per resident)",
 )
 async def join_society(
     society_id: str,
@@ -78,6 +81,7 @@ async def join_society(
     society_repo: SocietyRepository = Depends(get_society_repo),
     member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     user_repo: UserRepository = Depends(get_user_repo),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
 ):
     if not ObjectId.is_valid(society_id):
         raise HTTPException(
@@ -91,34 +95,62 @@ async def join_society(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Society not found",
         )
+    if society.get("active", True) is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Society is not active",
+        )
 
-    existing = await member_repo.get_membership(society_id, str(current_user.id))
-    if existing:
+    user_id = str(current_user.id)
+    existing_memberships = await member_repo.get_by_user(user_id)
+    if any(m.get("society_id") == society_id for m in existing_memberships):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Already a member of this society",
         )
+    if existing_memberships or (current_user.society_id and current_user.society_id != society_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Resident already belongs to another society",
+        )
 
     now = datetime.now(timezone.utc)
-    membership = await member_repo.create(
-        {
-            "society_id": society_id,
-            "user_id": str(current_user.id),
-            "block": join_in.block.strip(),
-            "flat_number": join_in.flat_number.strip(),
-            "is_coordinator": False,
-            "joined_at": now,
-        }
-    )
+    block = join_in.block.strip()
+    flat_number = join_in.flat_number.strip()
+    try:
+        membership = await member_repo.create(
+            {
+                "society_id": society_id,
+                "user_id": user_id,
+                "block": block,
+                "flat_number": flat_number,
+                "is_coordinator": False,
+                "joined_at": now,
+            }
+        )
+    except DuplicateKeyError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Already a member of this society",
+        ) from None
 
-    unit_label = f"{join_in.block.strip()}-{join_in.flat_number.strip()}"
+    unit_label = f"{block}-{flat_number}"
     await user_repo.update(
-        str(current_user.id),
+        user_id,
         {
             "society_id": society_id,
             "unit_number": unit_label,
+            "role_selected": True,
             "updated_at": now,
         },
+    )
+    await audit_repo.record(
+        actor_id=user_id,
+        action="society.joined",
+        entity_type="society_member",
+        entity_id=str(membership["_id"]),
+        society_id=society_id,
+        details={"unit_label": unit_label},
     )
 
     return SocietyMemberDB(**membership)

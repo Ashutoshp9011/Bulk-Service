@@ -1,0 +1,381 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+from bson import ObjectId
+from fastapi.testclient import TestClient
+import httpx
+
+BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BACKEND_ROOT not in sys.path:
+    sys.path.insert(0, BACKEND_ROOT)
+
+from app.config import settings
+from app.database import connection
+from app.main import app
+from app.security.jwt import create_access_token, create_refresh_token
+
+
+def _google_payload(
+    sub: str,
+    email: str,
+    name: str,
+    email_verified: bool = True,
+    aud: str | None = None,
+    iss: str = "https://accounts.google.com",
+) -> dict:
+    return {
+        "sub": sub,
+        "email": email,
+        "email_verified": email_verified,
+        "name": name,
+        "picture": "https://example.com/avatar.png",
+        "aud": aud or settings.google_allowed_client_ids_list[0],
+        "iss": iss,
+    }
+
+
+async def _wipe_test_collections(db) -> None:
+    for name in await db.list_collection_names():
+        try:
+            await db.drop_collection(name)
+        except Exception:
+            await db[name].delete_many({})
+
+
+class TestPhase6ComprehensiveE2E(unittest.TestCase):
+    """Comprehensive Phase 6 E2E, RBAC, negative, edge-case, and concurrency test suite."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._original_db_name = settings.MONGODB_DATABASE
+        cls.test_db_name = "bulk_service_test"
+        settings.MONGODB_DATABASE = cls.test_db_name
+
+        asyncio.run(connection.close_mongo_connection())
+        cls._tc_cm = TestClient(app)
+        cls.client = cls._tc_cm.__enter__()
+
+        async def _setup():
+            db = connection.get_db()
+            await _wipe_test_collections(db)
+            await db.users.create_index("email", unique=True)
+            await db.society_members.create_index("user_id", unique=True)
+            await db.batch_participants.create_index(
+                [("batch_id", 1), ("user_id", 1)], unique=True
+            )
+            await db.vendor_quotes.create_index(
+                [("batch_id", 1), ("vendor_id", 1)], unique=True
+            )
+            soc = await db.societies.insert_one(
+                {
+                    "name": "Green Valley Residency",
+                    "city": "Pune",
+                    "area": "Baner",
+                    "pincode": "411045",
+                    "active": True,
+                }
+            )
+            tpl = await db.service_templates.insert_one(
+                {
+                    "name": "AC Service",
+                    "icon": "Snowflake",
+                    "unit_label": "AC",
+                    "variants": [{"name": "Standard Service"}],
+                    "resident_fields": [],
+                    "reference_market_price_paise": 71000,
+                    "active": True,
+                }
+            )
+            return str(soc.inserted_id), str(tpl.inserted_id)
+
+        cls.society_id, cls.template_id = cls.client.portal.call(_setup)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        async def _cleanup():
+            await _wipe_test_collections(connection.get_db())
+
+        try:
+            cls.client.portal.call(_cleanup)
+        finally:
+            cls._tc_cm.__exit__(None, None, None)
+            settings.MONGODB_DATABASE = cls._original_db_name
+
+    def _login(
+        self,
+        sub: str,
+        email: str,
+        name: str,
+        role: str = "resident",
+    ) -> dict:
+        with patch(
+            "app.api.routers.auth.id_token.verify_oauth2_token",
+            return_value=_google_payload(sub, email, name),
+        ):
+            res = self.client.post(
+                "/api/v1/auth/google", json={"id_token": f"tok-{sub}", "role": role}
+            )
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def test_01_auth_negative_expired_tampered_and_suspended_users(self):
+        # Wrong audience and issuer
+        with patch(
+            "app.api.routers.auth.id_token.verify_oauth2_token",
+            return_value=_google_payload("s1", "a@example.com", "A", aud="wrong-aud"),
+        ):
+            self.assertEqual(
+                self.client.post("/api/v1/auth/google", json={"id_token": "x"}).status_code,
+                401,
+            )
+        with patch(
+            "app.api.routers.auth.id_token.verify_oauth2_token",
+            return_value=_google_payload("s1", "a@example.com", "A", iss="https://evil.example"),
+        ):
+            self.assertEqual(
+                self.client.post("/api/v1/auth/google", json={"id_token": "x"}).status_code,
+                401,
+            )
+
+        # Empty token rejected 422
+        self.assertEqual(
+            self.client.post("/api/v1/auth/google", json={"id_token": "   "}).status_code,
+            422,
+        )
+
+        auth = self._login("sub-exp", "exp@example.com", "Exp User")
+        uid = auth["user"]["_id"]
+
+        # Expired access token -> 401
+        expired_access = create_access_token(uid, expires_delta=timedelta(seconds=-5))
+        self.assertEqual(
+            self.client.get(
+                "/api/v1/auth/me", headers={"Authorization": f"Bearer {expired_access}"}
+            ).status_code,
+            401,
+        )
+
+        # Tampered token -> 401
+        self.assertEqual(
+            self.client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {auth['access_token']}tampered"},
+            ).status_code,
+            401,
+        )
+
+        # Access token cannot be passed to /auth/refresh
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/auth/refresh", json={"refresh_token": auth["access_token"]}
+            ).status_code,
+            401,
+        )
+
+        # Suspend user -> access, refresh, and login all return 403
+        async def _suspend():
+            await connection.get_db().users.update_one(
+                {"_id": ObjectId(uid)}, {"$set": {"status": "suspended"}}
+            )
+
+        self.client.portal.call(_suspend)
+        self.assertEqual(
+            self.client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {auth['access_token']}"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/auth/refresh", json={"refresh_token": auth["refresh_token"]}
+            ).status_code,
+            403,
+        )
+        with patch(
+            "app.api.routers.auth.id_token.verify_oauth2_token",
+            return_value=_google_payload("sub-exp", "exp@example.com", "Exp User"),
+        ):
+            self.assertEqual(
+                self.client.post("/api/v1/auth/google", json={"id_token": "tok"}).status_code,
+                403,
+            )
+
+    def test_02_unverified_vendor_batch_opportunity_visibility(self):
+        unverified_vendor = self._login("sub-unv-v", "unvv@example.com", "Unv Vendor", role="vendor")
+        v_hdr = {"Authorization": f"Bearer {unverified_vendor['access_token']}"}
+        res = self.client.get("/api/v1/batches", headers=v_hdr)
+        self.assertEqual(res.status_code, 403, f"Unverified vendor accessed opportunities: {res.status_code}")
+
+    def test_03_quote_concurrency_and_isolation_bugs(self):
+        coord = self._login("sub-q-coord", "qcoord@example.com", "Q Coord")
+        v1 = self._login("sub-q-v1", "qv1@example.com", "Vendor 1", role="vendor")
+        v2 = self._login("sub-q-v2", "qv2@example.com", "Vendor 2", role="vendor")
+
+        c_hdr = {"Authorization": f"Bearer {coord['access_token']}"}
+        v1_hdr = {"Authorization": f"Bearer {v1['access_token']}"}
+        v2_hdr = {"Authorization": f"Bearer {v2['access_token']}"}
+
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/societies/{self.society_id}/join",
+                headers=c_hdr,
+                json={"block": "A", "flat_number": "101"},
+            ).status_code,
+            201,
+        )
+
+        async def _setup_roles():
+            db = connection.get_db()
+            await db.society_members.update_one(
+                {"society_id": self.society_id, "user_id": coord["user"]["_id"]},
+                {"$set": {"is_coordinator": True}},
+            )
+            await db.users.update_many(
+                {"_id": {"$in": [ObjectId(v1["user"]["_id"]), ObjectId(v2["user"]["_id"])]}},
+                {"$set": {"is_verified": True}},
+            )
+
+        self.client.portal.call(_setup_roles)
+
+        batch = self.client.post(
+            "/api/v1/batches",
+            headers=c_hdr,
+            json={
+                "service_name": "AC Service",
+                "society_id": self.society_id,
+                "target_count": 10,
+                "expected_rate_range": "450-520",
+                "typical_individual_price": "710",
+                "join_deadline": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+                "service_window": "Weekend",
+            },
+        )
+        self.assertEqual(batch.status_code, 201)
+        batch_id = batch.json()["_id"]
+
+        # 1. Concurrent duplicate quotes by SAME vendor should return [201, 409] (not 500/503)
+        async def _concurrent_same_vendor():
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+                r1, r2 = await asyncio.gather(
+                    ac.post(
+                        "/api/v1/quotes",
+                        headers=v1_hdr,
+                        json={
+                            "batch_id": batch_id,
+                            "price_per_unit": 450,
+                            "team_size": 4,
+                            "completion_days": 2,
+                            "warranty_days": 30,
+                        },
+                    ),
+                    ac.post(
+                        "/api/v1/quotes",
+                        headers=v1_hdr,
+                        json={
+                            "batch_id": batch_id,
+                            "price_per_unit": 460,
+                            "team_size": 4,
+                            "completion_days": 2,
+                            "warranty_days": 30,
+                        },
+                    ),
+                )
+            return sorted([r1.status_code, r2.status_code])
+
+        dup_statuses = self.client.portal.call(_concurrent_same_vendor)
+        self.assertEqual(dup_statuses, [201, 409], f"Concurrent duplicate quote statuses: {dup_statuses}")
+
+        # 2. Vendor 2 submits quote -> check vendors_interested atomic increment == 2
+        q2_res = self.client.post(
+            "/api/v1/quotes",
+            headers=v2_hdr,
+            json={
+                "batch_id": batch_id,
+                "price_per_unit": 430,
+                "team_size": 5,
+                "completion_days": 1,
+                "warranty_days": 45,
+            },
+        )
+        self.assertEqual(q2_res.status_code, 201)
+        batch_after_quotes = self.client.get(f"/api/v1/batches/{batch_id}", headers=c_hdr).json()
+        self.assertEqual(batch_after_quotes["vendors_interested"], 2)
+
+        q1_list = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=v1_hdr).json()
+        self.assertEqual(len(q1_list), 1)
+        q1_id = q1_list[0]["_id"]
+        q2_id = q2_res.json()["_id"]
+
+        # 3. Concurrent accept of two different quotes -> only ONE should return 200, other must reject (400/409)
+        async def _concurrent_accept():
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+                r1, r2 = await asyncio.gather(
+                    ac.post(f"/api/v1/quotes/{q1_id}/accept", headers=c_hdr),
+                    ac.post(f"/api/v1/quotes/{q2_id}/accept", headers=c_hdr),
+                )
+            return sorted([r1.status_code, r2.status_code])
+
+        acc_statuses = self.client.portal.call(_concurrent_accept)
+        self.assertIn(acc_statuses, ([200, 400], [200, 409]), f"Concurrent double-accept statuses: {acc_statuses}")
+
+        # 4. Vendor cannot update quote after batch is finalized (VENDOR_SELECTED)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/quotes/{q1_id}", headers=v1_hdr, json={"price_per_unit": 390}
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/quotes/{q2_id}", headers=v2_hdr, json={"price_per_unit": 390}
+            ).status_code,
+            400,
+        )
+
+    def test_05_resident_unit_number_update_syncs_society_membership(self):
+        res = self._login("sub-sync-u", "syncu@example.com", "Sync User")
+        hdr = {"Authorization": f"Bearer {res['access_token']}"}
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/societies/{self.society_id}/join",
+                headers=hdr,
+                json={"block": "A", "flat_number": "101"},
+            ).status_code,
+            201,
+        )
+        upd = self.client.patch(
+            "/api/v1/users/me", headers=hdr, json={"unit_number": "C-505"}
+        )
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.json()["unit_number"], "C-505")
+
+        mem = self.client.get("/api/v1/societies/me", headers=hdr).json()[0]
+        self.assertEqual(mem["block"], "C")
+        self.assertEqual(mem["flat_number"], "505")
+
+    def test_04_large_and_invalid_inputs_and_unimplemented_routes(self):
+        res = self._login("sub-edge", "edge@example.com", "Edge User")
+        hdr = {"Authorization": f"Bearer {res['access_token']}"}
+
+        # Oversized fields -> 422
+        self.assertEqual(
+            self.client.patch(
+                "/api/v1/users/me", headers=hdr, json={"name": "A" * 200}
+            ).status_code,
+            422,
+        )
+        # Missing booking/slot/review endpoints return 404
+        self.assertEqual(self.client.get("/api/v1/bookings", headers=hdr).status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/slots", headers=hdr).status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/reviews", headers=hdr).status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

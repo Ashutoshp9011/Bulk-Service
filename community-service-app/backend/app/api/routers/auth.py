@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -35,7 +36,7 @@ class TokenResponse(BaseModel):
 class GoogleLoginRequest(BaseModel):
     id_token: Optional[str] = None
     token: Optional[str] = None
-    role: UserRole = UserRole.resident
+    role: Optional[UserRole] = None
 
     @model_validator(mode="after")
     def validate_token_present(self) -> "GoogleLoginRequest":
@@ -81,6 +82,12 @@ def _verify_google_id_token(raw_token: str) -> dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Google token payload missing required claims",
         )
+
+    if not idinfo.get("email_verified", False):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account email is not verified",
+        )
     return idinfo
 
 
@@ -109,7 +116,7 @@ async def google_login(
     user_repo: UserRepository = Depends(get_user_repo),
     session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
 ):
-    idinfo = _verify_google_id_token(request.id_token or "")
+    idinfo = await asyncio.to_thread(_verify_google_id_token, request.id_token or "")
     email = idinfo["email"]
     name = idinfo.get("name") or email.split("@")[0]
     google_id = idinfo["sub"]
@@ -121,10 +128,12 @@ async def google_login(
 
     now = datetime.now(timezone.utc)
     if not user_data:
+        chosen_role = request.role.value if request.role else UserRole.resident.value
         new_user = {
             "email": email,
             "name": name,
-            "role": request.role.value,
+            "role": chosen_role,
+            "role_selected": request.role is not None,
             "google_id": google_id,
             "google_sub": google_id,
             "picture": picture,
@@ -198,6 +207,19 @@ async def logout(
 ):
     decode_token(request.refresh_token, expected_type="refresh")
     await session_repo.revoke_by_hash(hash_token(request.refresh_token))
+    return None
+
+
+@router.post(
+    "/logout-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Revoke all refresh token sessions for the current user",
+)
+async def logout_all(
+    current_user: UserDB = Depends(get_current_active_user),
+    session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+):
+    await session_repo.revoke_all_for_user(str(current_user.id))
     return None
 
 

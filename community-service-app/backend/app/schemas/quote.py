@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
 from .base import DBModelMixin
+from .batch import BatchDB
 
 
 class QuoteStatus(str, Enum):
@@ -43,3 +44,16 @@ class QuoteDB(QuoteBase, DBModelMixin):
     revision_message: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class VendorQuoteWithBatch(BaseModel):
+    quote: QuoteDB
+    batch: Optional[BatchDB] = None
+
+
+class VendorQuotePage(BaseModel):
+    items: List[VendorQuoteWithBatch]
+    total: int
+    skip: int
+    limit: int
+    has_more: bool

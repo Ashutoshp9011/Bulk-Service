@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = 15
     REFRESH_TOKEN_DAYS: int = 30
     
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_AUTH_MAX_REQUESTS: int = 15
+    RATE_LIMIT_WRITE_MAX_REQUESTS: int = 60
+    RATE_LIMIT_READ_MAX_REQUESTS: int = 120
+    TRUST_PROXY_HEADERS: bool = False
+    
     CORS_ORIGINS: str
     
     model_config = SettingsConfigDict(

@@ -4,7 +4,12 @@ from bson import ObjectId
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.repositories import UserRepository, get_user_repo
+from app.repositories import (
+    SocietyMemberRepository,
+    UserRepository,
+    get_society_member_repo,
+    get_user_repo,
+)
 from app.schemas.user import UserDB, UserRole
 from app.security.jwt import verify_token
 
@@ -22,6 +27,7 @@ def _unauthorized(detail: str = "Not authenticated") -> HTTPException:
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     user_repo: UserRepository = Depends(get_user_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
 ) -> UserDB:
     if not credentials or credentials.scheme.lower() != "bearer":
         raise _unauthorized("Authentication credentials were not provided")
@@ -34,7 +40,23 @@ async def get_current_user(
     if not user:
         raise _unauthorized("User account no longer exists")
 
-    return UserDB(**user)
+    user_db = UserDB(**user)
+
+    # Resolve coordinator permission and society binding from database memberships
+    if user_db.role == UserRole.resident:
+        memberships = await member_repo.get_by_user(user_id)
+        if memberships:
+            coord_membership = next(
+                (m for m in memberships if m.get("is_coordinator")), None
+            )
+            if coord_membership:
+                user_db.is_coordinator = True
+                if not user_db.society_id and coord_membership.get("society_id"):
+                    user_db.society_id = str(coord_membership["society_id"])
+            elif not user_db.society_id and memberships[0].get("society_id"):
+                user_db.society_id = str(memberships[0]["society_id"])
+
+    return user_db
 
 
 async def get_current_active_user(
