@@ -4,13 +4,43 @@ import { Button } from '../../../components/ui/Button';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react-native';
+import { useBatchDraftStore } from '../../../stores/batchDraft';
+
+function defaultDeadlineDateString(): string {
+  const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
 
 export default function CreateBatchStep2() {
   const router = useRouter();
+  const setConditions = useBatchDraftStore((s) => s.setConditions);
   const [minHomes, setMinHomes] = useState('20');
-  const [deadline, setDeadline] = useState('20 Sep');
+  const [deadline, setDeadline] = useState(defaultDeadlineDateString);
   const [start, setStart] = useState('22 Sep');
   const [end, setEnd] = useState('24 Sep');
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const handleContinue = () => {
+    setValidationError(null);
+    const parsedTarget = Number.parseInt(minHomes, 10);
+    if (!Number.isFinite(parsedTarget) || parsedTarget < 1) {
+      setValidationError('Minimum homes must be at least 1.');
+      return;
+    }
+
+    const parsedDeadline = new Date(deadline.trim());
+    if (Number.isNaN(parsedDeadline.getTime())) {
+      setValidationError('Please enter a valid joining deadline date (YYYY-MM-DD).');
+      return;
+    }
+
+    setConditions({
+      targetCount: parsedTarget,
+      joinDeadline: parsedDeadline.toISOString(),
+      serviceWindow: `${start.trim()} – ${end.trim()}`,
+    });
+    router.push('/(resident)/create-batch/3');
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -47,9 +77,10 @@ export default function CreateBatchStep2() {
             </View>
 
             <View>
-              <Text variant="body" weight="medium" className="mb-2">Joining Deadline</Text>
+              <Text variant="body" weight="medium" className="mb-2">Joining Deadline (YYYY-MM-DD)</Text>
               <TextInput
                 className="bg-surface border border-border rounded-xl px-4 py-3 text-base text-primaryText"
+                placeholder="YYYY-MM-DD"
                 value={deadline}
                 onChangeText={setDeadline}
               />
@@ -74,13 +105,21 @@ export default function CreateBatchStep2() {
               </View>
             </View>
           </View>
+
+          {validationError && (
+            <View className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mt-4">
+              <Text variant="subtext" className="text-error text-center">
+                {validationError}
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View className="p-4 pb-8 bg-surface border-t border-border">
-        <Button 
-          title="Continue" 
-          onPress={() => router.push('/(resident)/create-batch/3')} 
+        <Button
+          title="Continue"
+          onPress={handleContinue}
           disabled={!minHomes || !deadline || !start || !end}
         />
       </View>

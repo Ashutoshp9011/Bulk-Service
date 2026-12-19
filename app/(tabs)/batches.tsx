@@ -1,41 +1,76 @@
-import { View, SafeAreaView, FlatList, TouchableOpacity } from 'react-native';
+import { View, SafeAreaView, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text } from '../../components/ui/Text';
 import { Card } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
 import { Plus } from 'lucide-react-native';
+import { IS_MOCK_MODE } from '../../services/config';
 import { MOCK_BATCHES } from '../../services/mock/data';
+import { useBatchesQuery } from '../../services/api/hooks';
+import { getErrorMessage } from '../../services/api/client';
+import { formatDateTimeLabel } from '../../utils/format';
 
 export default function BatchesScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState('Active');
   const tabs = ['Active', 'Upcoming', 'Completed'];
-  
-  const isMockMode = process.env.EXPO_PUBLIC_USE_MOCK_DATA === 'true';
 
-  const batches = isMockMode ? MOCK_BATCHES.map(b => ({
-    id: b.id,
-    service: b.serviceName,
-    status: b.status === 'COLLECTING' ? 'Collecting demand' : 'Vendor selected',
-    count: `${b.joinedCount} / ${b.targetCount} homes`,
-    date: b.status === 'COLLECTING' ? `Closes ${b.joinDeadline}` : `Service on ${b.serviceWindow}`,
-    tab: b.status === 'COLLECTING' ? 'Active' : 'Upcoming'
-  })) : [
-    { id: '1', service: 'AC Service', status: 'Collecting demand', count: '17 / 20 homes', date: 'Closes 20 Sep', tab: 'Active' },
-    { id: '2', service: 'Pest Control', status: 'Vendor selected', count: '24 homes', date: 'Service on 25 Sep', tab: 'Upcoming' }
-  ];
+  const {
+    data: remoteBatches,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useBatchesQuery(user?.societyId);
+
+  const batches = IS_MOCK_MODE
+    ? MOCK_BATCHES.map((b) => ({
+        id: b.id,
+        service: b.serviceName,
+        status: b.status === 'COLLECTING' ? 'Collecting demand' : 'Vendor selected',
+        count: `${b.joinedCount} / ${b.targetCount} homes`,
+        date: b.status === 'COLLECTING' ? `Closes ${b.joinDeadline}` : `Service on ${b.serviceWindow}`,
+        tab: b.status === 'COLLECTING' ? 'Active' : 'Upcoming',
+      }))
+    : (remoteBatches ?? []).map((b) => {
+        const isCollecting = b.status === 'COLLECTING' || b.status === 'BIDDING';
+        const isCompleted = b.status === 'COMPLETED';
+        const statusLabel =
+          b.status === 'COLLECTING'
+            ? 'Collecting demand'
+            : b.status === 'BIDDING'
+            ? 'Bidding open'
+            : b.status === 'VENDOR_SELECTED'
+            ? 'Vendor selected'
+            : b.status === 'COMPLETED'
+            ? 'Completed'
+            : 'Cancelled';
+
+        return {
+          id: b._id,
+          service: b.service_name,
+          status: statusLabel,
+          count: `${b.joined_count} / ${b.target_count} homes`,
+          date: isCollecting
+            ? `Closes ${formatDateTimeLabel(b.join_deadline)}`
+            : `Service window ${b.service_window}`,
+          tab: isCompleted ? 'Completed' : isCollecting ? 'Active' : 'Upcoming',
+        };
+      });
+
+  const filteredBatches = batches.filter((b) => b.tab === activeTab);
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
       <View className="px-4 sm:px-6 pt-6 pb-2 mt-2 w-full max-w-[960px] self-center">
         <Text variant="h2" className="mb-4 font-bold">Community Batches</Text>
-        
-        {/* Segmented Control */}
+
         <View className="flex-row bg-[#E9E9E6] rounded-lg p-1 mb-6">
-          {tabs.map(tab => (
+          {tabs.map((tab) => (
             <TouchableOpacity
               key={tab}
               activeOpacity={0.8}
@@ -50,31 +85,61 @@ export default function BatchesScreen() {
         </View>
       </View>
 
-      <FlatList
-        data={batches.filter(b => b.tab === activeTab)}
-        keyExtractor={item => item.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, width: '100%', maxWidth: 960, alignSelf: 'center' }}
-        renderItem={({ item }) => (
-          <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(resident)/batch/${item.id}`)}>
-            <Card className="mb-4">
-              <View className="flex-row justify-between items-start mb-2">
-                <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
-                <StatusPill status={item.status} variant={item.status === 'Vendor selected' ? 'success' : 'default'} />
-              </View>
-              <Text variant="body" className="mb-1 text-secondaryText">{item.count}</Text>
-              <Text variant="subtext" className="text-secondaryText font-medium">{item.date}</Text>
-            </Card>
-          </TouchableOpacity>
-        )}
-        ListEmptyComponent={
-          <View className="items-center mt-12">
-            <Text variant="subtext" className="text-secondaryText">No {activeTab.toLowerCase()} community services right now.</Text>
-          </View>
-        }
-      />
+      {!IS_MOCK_MODE && isLoading ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#182B3A" />
+        </View>
+      ) : !IS_MOCK_MODE && isError ? (
+        <View className="px-4 w-full max-w-[960px] self-center">
+          <Card className="items-center py-6">
+            <Text variant="body" className="text-error text-center mb-4">
+              {getErrorMessage(error, 'Unable to load batches.')}
+            </Text>
+            <Button title="Retry" variant="secondary" onPress={() => void refetch()} />
+          </Card>
+        </View>
+      ) : (
+        <FlatList
+          data={filteredBatches}
+          keyExtractor={(item) => item.id}
+          refreshing={!IS_MOCK_MODE && isLoading}
+          onRefresh={() => {
+            if (!IS_MOCK_MODE) void refetch();
+          }}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingBottom: 100,
+            width: '100%',
+            maxWidth: 960,
+            alignSelf: 'center',
+          }}
+          renderItem={({ item }) => (
+            <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(resident)/batch/${item.id}`)}>
+              <Card className="mb-4">
+                <View className="flex-row justify-between items-start mb-2">
+                  <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
+                  <StatusPill
+                    status={item.status}
+                    variant={item.status === 'Vendor selected' ? 'success' : 'default'}
+                  />
+                </View>
+                <Text variant="body" className="mb-1 text-secondaryText">{item.count}</Text>
+                <Text variant="subtext" className="text-secondaryText font-medium">{item.date}</Text>
+              </Card>
+            </TouchableOpacity>
+          )}
+          ListEmptyComponent={
+            <View className="items-center mt-12">
+              <Text variant="subtext" className="text-secondaryText">
+                No {activeTab.toLowerCase()} community services right now.
+              </Text>
+            </View>
+          }
+        />
+      )}
 
       {user?.isCoordinator && (
-        <TouchableOpacity 
+        <TouchableOpacity
           className="absolute bottom-6 right-6 bg-brand h-14 rounded-full flex-row items-center justify-center px-6 shadow-lg"
           activeOpacity={0.8}
           onPress={() => router.push('/(resident)/create-batch/1')}

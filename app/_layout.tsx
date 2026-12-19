@@ -2,14 +2,13 @@ import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { useAuthStore } from '../stores/auth';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { View, ActivityIndicator, SafeAreaView, Platform } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cssInterop } from 'nativewind';
+import { queryClient } from '../services/api/queryClient';
 
 cssInterop(SafeAreaView, { className: 'style' });
-
-const queryClient = new QueryClient();
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -28,14 +27,12 @@ function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
-  const { isLoading, setLoading } = useAuthStore();
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const hydrateSession = useAuthStore((s) => s.hydrateSession);
 
   useEffect(() => {
-    // Mock initial check
-    setTimeout(() => {
-      setLoading(false);
-    }, 500);
-  }, []);
+    void hydrateSession();
+  }, [hydrateSession]);
 
   if (isLoading) {
     return (
