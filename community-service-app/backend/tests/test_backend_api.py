@@ -128,6 +128,10 @@ class TestBackendAPI(unittest.TestCase):
         self.assertEqual(unavailable.status_code, 503)
         self.assertEqual(unavailable.json()["database"], "unavailable")
 
+        docs_res = self.client.get("/docs")
+        self.assertEqual(docs_res.status_code, 200)
+        self.assertIn("text/html", docs_res.headers["content-type"])
+
         openapi_res = self.client.get("/openapi.json")
         self.assertEqual(openapi_res.status_code, 200)
         paths = openapi_res.json().get("paths", {})

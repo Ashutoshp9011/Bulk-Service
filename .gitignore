@@ -3,7 +3,7 @@
 .env*.local
 
 # Python virtual environments & bytecode
-.venv/
+**/.venv/
 venv/
 env/
 .venv_backup_*/
