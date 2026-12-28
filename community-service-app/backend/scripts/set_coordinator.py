@@ -11,29 +11,36 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.database.connection import close_mongo_connection, get_db
 
 
-async def set_coordinator(society_id: str, user_id: str):
+async def set_coordinator(society_id: str, user_id: str) -> bool:
     if not ObjectId.is_valid(society_id) or not ObjectId.is_valid(user_id):
         print("Error: Invalid ObjectId for society_id or user_id")
-        return
+        return False
 
     db = get_db()
     try:
-        user_result = await db.users.update_one(
-            {"_id": ObjectId(user_id)},
-            {"$set": {"is_coordinator": True, "society_id": society_id}},
+        user = await db.users.find_one(
+            {"_id": ObjectId(user_id), "role": "resident"}, {"_id": 1}
         )
+        if not user:
+            print("Could not set coordinator. A resident user account is required.")
+            return False
         member_result = await db.society_members.update_one(
             {"society_id": society_id, "user_id": user_id},
             {"$set": {"is_coordinator": True}},
         )
-        if user_result.matched_count > 0 or member_result.modified_count > 0:
-            print(
-                f"Successfully set user {user_id} as coordinator for society {society_id}"
-            )
-        else:
+        if member_result.matched_count == 0:
             print(
                 "Could not set coordinator. Check if the user and society membership exist."
             )
+            return False
+        await db.users.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$unset": {"is_coordinator": ""}},
+        )
+        print(
+            f"Successfully set user {user_id} as coordinator for society {society_id}"
+        )
+        return True
     finally:
         await close_mongo_connection()
 
@@ -46,4 +53,5 @@ if __name__ == "__main__":
     parser.add_argument("user_id", help="The ObjectId of the user")
     args = parser.parse_args()
 
-    asyncio.run(set_coordinator(args.society_id, args.user_id))
+    if not asyncio.run(set_coordinator(args.society_id, args.user_id)):
+        raise SystemExit(1)

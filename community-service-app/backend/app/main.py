@@ -26,6 +26,7 @@ async def lifespan(app: FastAPI):
         environment=settings.ENVIRONMENT,
         jwt_secret=settings.JWT_SECRET,
         cors_origins=settings.cors_origins_list,
+        google_client_ids=settings.google_allowed_client_ids_list,
     )
     rate_limiter.clear()
     try:

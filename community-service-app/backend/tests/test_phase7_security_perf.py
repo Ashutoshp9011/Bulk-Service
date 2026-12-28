@@ -20,7 +20,7 @@ from app.database import connection
 from app.database.indexes import INDEX_SPECS, IndexSpec, ensure_indexes
 from app.main import app, lifespan
 from app.security.jwt import create_access_token
-from app.security.rate_limit import rate_limiter
+from app.security.rate_limit import classify_rate_limit, rate_limiter
 
 
 class TestPhase7SecurityAndPerf(unittest.TestCase):
@@ -116,7 +116,7 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
     def test_04_quotes_me_rbac_isolation_and_pagination(self):
         async def _seed():
             db = connection.get_db()
-            for name in ("users", "societies", "batches", "vendor_quotes"):
+            for name in ("users", "societies", "society_members", "batches", "vendor_quotes"):
                 await db[name].delete_many({})
             now = datetime.now(timezone.utc)
             soc = await db.societies.insert_one(
@@ -358,7 +358,7 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
     def test_06_quote_privacy_and_post_selection_access(self):
         async def _seed():
             db = connection.get_db()
-            for name in ("users", "societies", "batches", "vendor_quotes"):
+            for name in ("users", "societies", "society_members", "batches", "vendor_quotes"):
                 await db[name].delete_many({})
             now = datetime.now(timezone.utc)
             soc1 = await db.societies.insert_one(
@@ -375,6 +375,31 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
             )
             res2 = await db.users.insert_one(
                 {"email": "res2_priv@example.com", "name": "Res2", "role": "resident", "is_coordinator": False, "society_id": str(soc2.inserted_id), "status": "active"}
+            )
+            await db.society_members.insert_many(
+                [
+                    {
+                        "society_id": str(soc1.inserted_id),
+                        "user_id": str(coord.inserted_id),
+                        "block": "A",
+                        "flat_number": "101",
+                        "is_coordinator": True,
+                    },
+                    {
+                        "society_id": str(soc1.inserted_id),
+                        "user_id": str(res1.inserted_id),
+                        "block": "A",
+                        "flat_number": "102",
+                        "is_coordinator": False,
+                    },
+                    {
+                        "society_id": str(soc2.inserted_id),
+                        "user_id": str(res2.inserted_id),
+                        "block": "B",
+                        "flat_number": "201",
+                        "is_coordinator": False,
+                    },
+                ]
             )
             v1 = await db.users.insert_one(
                 {"email": "v1_priv@example.com", "name": "Vendor1", "role": "vendor", "is_verified": True, "status": "active"}
@@ -436,7 +461,7 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
 
         async def _cleanup():
             db = connection.get_db()
-            for name in ("users", "societies", "batches", "vendor_quotes", "audit_logs"):
+            for name in ("users", "societies", "society_members", "batches", "vendor_quotes", "audit_logs"):
                 await db[name].delete_many({})
 
         batch_id, q1_id, coord_id, res1_id, res2_id, v1_id = self.client.portal.call(_seed)
@@ -495,11 +520,34 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
                 environment="production",
                 jwt_secret="a" * 40,
                 cors_origins=["*"],
+                google_client_ids=["123456789-test.apps.googleusercontent.com"],
+            )
+
+        with self.assertRaises(ValueError):
+            validate_runtime_security_settings(
+                environment="production",
+                jwt_secret="a" * 40,
+                cors_origins=["https://app.example.com"],
+                google_client_ids=["mock-client-id.apps.googleusercontent.com"],
             )
 
         # Development allows flexible local secrets; production passes with strong config
         validate_runtime_security_settings("development", "short", ["http://localhost:8081"])
-        validate_runtime_security_settings("production", "a" * 40, ["https://app.example.com"])
+        validate_runtime_security_settings(
+            "production",
+            "a" * 40,
+            ["https://app.example.com"],
+            google_client_ids=["123456789-real.apps.googleusercontent.com"],
+        )
+
+        auth_tier = classify_rate_limit(
+            "POST",
+            "/api/v1/auth/logout-all",
+            auth_limit=15,
+            write_limit=60,
+            read_limit=120,
+        )
+        self.assertEqual(auth_tier, ("auth", 15))
 
         allowed_origin = settings.cors_origins_list[0]
         preflight_ok = self.client.options(
@@ -522,3 +570,211 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
             },
         )
         self.assertIsNone(preflight_bad.headers.get("access-control-allow-origin"))
+
+    def test_08_batch_access_requires_live_membership_in_batch_society(self):
+        async def _seed():
+            db = connection.get_db()
+            for name in (
+                "users",
+                "societies",
+                "society_members",
+                "batches",
+                "batch_participants",
+                "vendor_quotes",
+            ):
+                await db[name].delete_many({})
+            now = datetime.now(timezone.utc)
+            society_a = await db.societies.insert_one(
+                {"name": "Society A", "city": "Pune", "active": True}
+            )
+            society_b = await db.societies.insert_one(
+                {"name": "Society B", "city": "Pune", "active": True}
+            )
+            stale_user = await db.users.insert_one(
+                {
+                    "email": "stale-coordinator@example.com",
+                    "name": "Stale Coordinator",
+                    "role": "resident",
+                    "society_id": str(society_a.inserted_id),
+                    "is_coordinator": True,
+                    "status": "active",
+                }
+            )
+            other_coordinator = await db.users.insert_one(
+                {
+                    "email": "other-coordinator@example.com",
+                    "name": "Other Coordinator",
+                    "role": "resident",
+                    "society_id": str(society_b.inserted_id),
+                    "is_coordinator": True,
+                    "status": "active",
+                }
+            )
+            await db.society_members.insert_one(
+                {
+                    "society_id": str(society_b.inserted_id),
+                    "user_id": str(other_coordinator.inserted_id),
+                    "block": "B",
+                    "flat_number": "201",
+                    "is_coordinator": True,
+                }
+            )
+            batch = await db.batches.insert_one(
+                {
+                    "service_name": "AC Service",
+                    "society_id": str(society_a.inserted_id),
+                    "target_count": 10,
+                    "expected_rate_range": "400-500",
+                    "typical_individual_price": "700",
+                    "join_deadline": now + timedelta(days=3),
+                    "service_window": "Weekend",
+                    "coordinator_id": str(other_coordinator.inserted_id),
+                    "status": "BIDDING",
+                    "joined_count": 0,
+                    "total_units": 0,
+                    "vendors_interested": 1,
+                    "created_at": now,
+                }
+            )
+            vendor = await db.users.insert_one(
+                {
+                    "email": "vendor-scope@example.com",
+                    "name": "Vendor",
+                    "role": "vendor",
+                    "is_verified": True,
+                    "status": "active",
+                }
+            )
+            quote = await db.vendor_quotes.insert_one(
+                {
+                    "batch_id": str(batch.inserted_id),
+                    "vendor_id": str(vendor.inserted_id),
+                    "price_per_unit": 400,
+                    "team_size": 2,
+                    "completion_days": 1,
+                    "warranty_days": 30,
+                    "status": "PENDING",
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+            return (
+                str(society_a.inserted_id),
+                str(batch.inserted_id),
+                str(quote.inserted_id),
+                str(stale_user.inserted_id),
+                str(other_coordinator.inserted_id),
+            )
+
+        async def _cleanup():
+            db = connection.get_db()
+            for name in (
+                "users",
+                "societies",
+                "society_members",
+                "batches",
+                "batch_participants",
+                "vendor_quotes",
+                "audit_logs",
+            ):
+                await db[name].delete_many({})
+
+        society_a_id, batch_id, quote_id, stale_id, other_coord_id = (
+            self.client.portal.call(_seed)
+        )
+        try:
+            stale_headers = {
+                "Authorization": f"Bearer {create_access_token(stale_id)}"
+            }
+            other_coord_headers = {
+                "Authorization": f"Bearer {create_access_token(other_coord_id)}"
+            }
+
+            stale_me = self.client.get("/api/v1/auth/me", headers=stale_headers)
+            self.assertEqual(stale_me.status_code, 200)
+            self.assertFalse(stale_me.json()["is_coordinator"])
+            self.assertIsNone(stale_me.json()["society_id"])
+            self.assertEqual(self.client.get("/api/v1/batches", headers=stale_headers).json(), [])
+            self.assertEqual(
+                self.client.get(f"/api/v1/batches/{batch_id}", headers=stale_headers).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/batches/{batch_id}/join",
+                    headers=stale_headers,
+                    json={"unit_count": 1, "details": "one unit"},
+                ).status_code,
+                403,
+            )
+
+            # A coordinator in society B cannot use a batch's coordinator_id to access society A.
+            self.assertEqual(
+                self.client.get(
+                    f"/api/v1/batches/{batch_id}/participants",
+                    headers=other_coord_headers,
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.patch(
+                    f"/api/v1/batches/{batch_id}",
+                    headers=other_coord_headers,
+                    json={"service_window": "Next weekend"},
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/batches/{batch_id}/open-bidding",
+                    headers=other_coord_headers,
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/batches/{batch_id}/cancel",
+                    headers=other_coord_headers,
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.get(
+                    f"/api/v1/quotes/batch/{batch_id}",
+                    headers=other_coord_headers,
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/quotes/{quote_id}/revise",
+                    headers=other_coord_headers,
+                    json={"message": "Please revise"},
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/quotes/{quote_id}/accept",
+                    headers=other_coord_headers,
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    "/api/v1/batches",
+                    headers=other_coord_headers,
+                    json={
+                        "service_name": "AC Service",
+                        "society_id": society_a_id,
+                        "target_count": 10,
+                        "expected_rate_range": "400-500",
+                        "typical_individual_price": "700",
+                        "join_deadline": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+                        "service_window": "Weekend",
+                    },
+                ).status_code,
+                403,
+            )
+        finally:
+            self.client.portal.call(_cleanup)

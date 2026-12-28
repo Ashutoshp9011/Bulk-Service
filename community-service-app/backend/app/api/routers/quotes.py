@@ -9,15 +9,19 @@ from pymongo.errors import DuplicateKeyError
 from app.api.deps import (
     get_current_active_user,
     require_coordinator,
+    require_society_coordinator,
+    require_society_member,
     require_verified_vendor,
 )
 from app.repositories import (
     AuditLogRepository,
     BatchRepository,
     QuoteRepository,
+    SocietyMemberRepository,
     get_audit_log_repo,
     get_batch_repo,
     get_quote_repo,
+    get_society_member_repo,
 )
 from app.schemas.batch import BatchDB, BatchStatus
 from app.schemas.quote import (
@@ -78,7 +82,7 @@ async def submit_quote(
         )
 
     now = datetime.now(timezone.utc)
-    payload = quote_in.model_dump(exclude={"vendor_id"})
+    payload = quote_in.model_dump()
     payload.update(
         {
             "vendor_id": vendor_id,
@@ -165,6 +169,7 @@ async def get_quotes_for_batch(
     batch_id: str,
     quote_repo: QuoteRepository = Depends(get_quote_repo),
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     current_user: UserDB = Depends(get_current_active_user),
 ):
     if not ObjectId.is_valid(batch_id):
@@ -189,13 +194,11 @@ async def get_quotes_for_batch(
         own = await quote_repo.get_by_batch_and_vendor(batch_id, str(current_user.id))
         return [QuoteDB(**own)] if own else []
 
-    if not current_user.society_id or current_user.society_id != batch.get("society_id"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot view quotations for another society's batch",
-        )
+    membership = await require_society_member(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
-    if current_user.is_coordinator:
+    if membership.get("is_coordinator") is True:
         quotes = await quote_repo.get_by_batch(batch_id)
         return [QuoteDB(**q) for q in quotes]
 
@@ -291,6 +294,7 @@ async def request_quote_revision(
     revise_in: QuoteReviseRequest,
     quote_repo: QuoteRepository = Depends(get_quote_repo),
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -308,11 +312,14 @@ async def request_quote_revision(
         )
 
     batch = await batch_repo.get_by_id(quote["batch_id"])
-    if not batch or batch.get("coordinator_id") != str(current_user.id):
+    if not batch:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can request a quote revision",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Batch not found",
         )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     if batch.get("status") not in (
         BatchStatus.COLLECTING.value,
@@ -356,6 +363,7 @@ async def accept_quote(
     quote_id: str,
     quote_repo: QuoteRepository = Depends(get_quote_repo),
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -373,11 +381,14 @@ async def accept_quote(
         )
 
     batch = await batch_repo.get_by_id(quote["batch_id"])
-    if not batch or batch.get("coordinator_id") != str(current_user.id):
+    if not batch:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can accept a quotation",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Batch not found",
         )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     if quote.get("status") in (QuoteStatus.ACCEPTED.value, QuoteStatus.REJECTED.value):
         raise HTTPException(

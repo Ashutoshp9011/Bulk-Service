@@ -5,14 +5,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_current_active_user, resolve_membership_identity
 from app.config import settings
 from app.repositories import (
     RefreshSessionRepository,
+    SocietyMemberRepository,
     UserRepository,
     get_refresh_session_repo,
+    get_society_member_repo,
     get_user_repo,
 )
 from app.schemas.user import UserDB, UserRole
@@ -34,8 +36,8 @@ class TokenResponse(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
-    id_token: Optional[str] = None
-    token: Optional[str] = None
+    id_token: Optional[str] = Field(default=None, min_length=1, max_length=8192)
+    token: Optional[str] = Field(default=None, min_length=1, max_length=8192)
     role: Optional[UserRole] = None
 
     @model_validator(mode="after")
@@ -48,7 +50,15 @@ class GoogleLoginRequest(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(..., min_length=1, max_length=8192)
+
+    @field_validator("refresh_token")
+    @classmethod
+    def strip_token(cls, value: str) -> str:
+        token = value.strip()
+        if not token:
+            raise ValueError("refresh_token cannot be blank")
+        return token
 
 
 def _verify_google_id_token(raw_token: str) -> dict:
@@ -115,6 +125,7 @@ async def google_login(
     request: GoogleLoginRequest,
     user_repo: UserRepository = Depends(get_user_repo),
     session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
 ):
     idinfo = await asyncio.to_thread(_verify_google_id_token, request.id_token or "")
     email = idinfo["email"]
@@ -137,7 +148,6 @@ async def google_login(
             "google_id": google_id,
             "google_sub": google_id,
             "picture": picture,
-            "is_coordinator": False,
             "is_verified": False,
             "rating": 0.0,
             "jobs_completed": 0,
@@ -160,7 +170,7 @@ async def google_login(
                 {"google_id": google_id, "google_sub": google_id, "updated_at": now},
             )
 
-    user = UserDB(**user_data)
+    user = await resolve_membership_identity(UserDB(**user_data), member_repo)
     return await _issue_token_pair(user, session_repo)
 
 
@@ -169,6 +179,7 @@ async def refresh_access_token(
     request: RefreshTokenRequest,
     user_repo: UserRepository = Depends(get_user_repo),
     session_repo: RefreshSessionRepository = Depends(get_refresh_session_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
 ):
     payload = decode_token(request.refresh_token, expected_type="refresh")
     user_id = str(payload["sub"])
@@ -195,8 +206,13 @@ async def refresh_access_token(
             detail="User account is inactive or suspended",
         )
 
-    await session_repo.revoke_by_hash(token_hash)
-    user = UserDB(**user_data)
+    if not await session_repo.revoke_by_hash(token_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh session is invalid or already rotated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = await resolve_membership_identity(UserDB(**user_data), member_repo)
     return await _issue_token_pair(user, session_repo)
 
 

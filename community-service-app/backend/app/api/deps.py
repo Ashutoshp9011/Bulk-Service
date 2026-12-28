@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from bson import ObjectId
 from fastapi import Depends, HTTPException, status
@@ -24,6 +24,21 @@ def _unauthorized(detail: str = "Not authenticated") -> HTTPException:
     )
 
 
+async def resolve_membership_identity(
+    user_db: UserDB,
+    member_repo: SocietyMemberRepository,
+) -> UserDB:
+    user_db.is_coordinator = False
+    user_db.society_id = None
+    if user_db.role == UserRole.resident:
+        memberships = await member_repo.get_by_user(str(user_db.id))
+        if len(memberships) == 1 and memberships[0].get("society_id"):
+            membership = memberships[0]
+            user_db.society_id = str(membership["society_id"])
+            user_db.is_coordinator = membership.get("is_coordinator") is True
+    return user_db
+
+
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     user_repo: UserRepository = Depends(get_user_repo),
@@ -40,23 +55,7 @@ async def get_current_user(
     if not user:
         raise _unauthorized("User account no longer exists")
 
-    user_db = UserDB(**user)
-
-    # Resolve coordinator permission and society binding from database memberships
-    if user_db.role == UserRole.resident:
-        memberships = await member_repo.get_by_user(user_id)
-        if memberships:
-            coord_membership = next(
-                (m for m in memberships if m.get("is_coordinator")), None
-            )
-            if coord_membership:
-                user_db.is_coordinator = True
-                if not user_db.society_id and coord_membership.get("society_id"):
-                    user_db.society_id = str(coord_membership["society_id"])
-            elif not user_db.society_id and memberships[0].get("society_id"):
-                user_db.society_id = str(memberships[0]["society_id"])
-
-    return user_db
+    return await resolve_membership_identity(UserDB(**user), member_repo)
 
 
 async def get_current_active_user(
@@ -90,6 +89,39 @@ async def require_coordinator(
             detail="Coordinator privileges required",
         )
     return current_user
+
+
+async def require_society_member(
+    current_user: UserDB,
+    society_id: str,
+    member_repo: SocietyMemberRepository,
+) -> Dict[str, Any]:
+    if current_user.role != UserRole.resident:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Resident access required",
+        )
+    membership = await member_repo.get_membership(society_id, str(current_user.id))
+    if not membership:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Society membership required",
+        )
+    return membership
+
+
+async def require_society_coordinator(
+    current_user: UserDB,
+    society_id: str,
+    member_repo: SocietyMemberRepository,
+) -> Dict[str, Any]:
+    membership = await require_society_member(current_user, society_id, member_repo)
+    if membership.get("is_coordinator") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Coordinator privileges required for this society",
+        )
+    return membership
 
 
 async def require_vendor(

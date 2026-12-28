@@ -20,13 +20,12 @@ class UserRepository(BaseRepository):
     async def set_role_atomic(
         self, user_id: str, role: str, now: datetime
     ) -> Optional[Dict[str, Any]]:
-        """Update role only while user has no finalized coordinator, vendor, or society state."""
+        """Update role only while user has no finalized vendor or society state."""
         if not ObjectId.is_valid(user_id):
             return None
         result = await self.collection.update_one(
             {
                 "_id": ObjectId(user_id),
-                "is_coordinator": {"$ne": True},
                 "is_verified": {"$ne": True},
                 "$or": [{"society_id": None}, {"society_id": {"$exists": False}}],
             },
@@ -254,12 +253,16 @@ class RefreshSessionRepository(BaseRepository):
 
     async def get_active_by_hash(self, token_hash: str) -> Optional[Dict[str, Any]]:
         return await self.collection.find_one(
-            {"token_hash": token_hash, "revoked": {"$ne": True}}
+            {
+                "token_hash": token_hash,
+                "revoked": {"$ne": True},
+                "expires_at": {"$gt": datetime.now(timezone.utc)},
+            }
         )
 
     async def revoke_by_hash(self, token_hash: str) -> bool:
         result = await self.collection.update_one(
-            {"token_hash": token_hash},
+            {"token_hash": token_hash, "revoked": {"$ne": True}},
             {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},
         )
         return result.modified_count > 0

@@ -359,7 +359,20 @@ class TestBackendAPI(unittest.TestCase):
             403,
         )
 
-        self._promote_user(coord_id, {"is_coordinator": True, "society_id": self.society_id})
+        coordinator_join = self.client.post(
+            f"/api/v1/societies/{self.society_id}/join",
+            headers=coord_headers,
+            json={"block": "A", "flat_number": "101"},
+        )
+        self.assertEqual(coordinator_join.status_code, 201)
+
+        async def _promote_membership():
+            await connection.get_db().society_members.update_one(
+                {"society_id": self.society_id, "user_id": coord_id},
+                {"$set": {"is_coordinator": True}},
+            )
+
+        self.client.portal.call(_promote_membership)
         self._promote_user(verified_vendor_id, {"is_verified": True})
         self.assertEqual(
             self.client.post(
