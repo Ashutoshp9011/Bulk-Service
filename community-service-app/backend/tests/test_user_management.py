@@ -19,9 +19,13 @@ from app.api.deps import (
     require_vendor,
     require_verified_vendor,
 )
+from app.api.routers.auth import RefreshTokenRequest, refresh_access_token
 from app.config import settings
 from app.database import connection
 from app.main import app
+from app.repositories.repositories import SocietyRepository
+from app.schemas.quote import QuoteReviseRequest
+from app.schemas.society import SocietyJoinRequest
 from app.schemas.user import UserDB, UserRole, UserRoleSelection, UserUpdate
 from app.security.jwt import create_access_token, create_refresh_token, decode_token
 
@@ -73,6 +77,12 @@ class TestUserManagementSchemasAndAuth(unittest.TestCase):
         with self.assertRaises(ValidationError):
             UserRoleSelection(role="admin")
 
+    def test_society_join_and_quote_revision_reject_whitespace(self):
+        with self.assertRaises(ValidationError):
+            SocietyJoinRequest(block=" ", flat_number="101")
+        with self.assertRaises(ValidationError):
+            QuoteReviseRequest(message="   ")
+
     def test_jwt_access_and_refresh_type_isolation(self):
         access = create_access_token("user-123")
         refresh = create_refresh_token("user-123")
@@ -83,6 +93,76 @@ class TestUserManagementSchemasAndAuth(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             decode_token(refresh, expected_type="access")
         self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_refresh_rejects_when_atomic_rotation_was_already_claimed(self):
+        user_id = str(ObjectId())
+        refresh_token = create_refresh_token(user_id)
+
+        class SessionRepo:
+            async def get_active_by_hash(self, _token_hash):
+                return {"user_id": user_id}
+
+            async def revoke_by_hash(self, _token_hash):
+                return False
+
+        class UserRepo:
+            async def get_by_id(self, _user_id):
+                return {
+                    "_id": ObjectId(user_id),
+                    "email": "refresh@example.com",
+                    "name": "Refresh User",
+                    "role": "resident",
+                    "status": "active",
+                }
+
+        async def _rotate():
+            return await refresh_access_token(
+                RefreshTokenRequest(refresh_token=refresh_token),
+                UserRepo(),
+                SessionRepo(),
+            )
+
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(_rotate())
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_society_search_escapes_regex_metacharacters(self):
+        class Cursor:
+            def sort(self, *_args):
+                return self
+
+            def limit(self, *_args):
+                return self
+
+            async def to_list(self, length):
+                return []
+
+        class Collection:
+            query = None
+
+            def find(self, query):
+                self.query = query
+                return Cursor()
+
+        collection = Collection()
+        asyncio.run(SocietyRepository(collection).search("North.*(A)"))
+
+        def find_regex(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    if key == "$regex":
+                        return child
+                    found = find_regex(child)
+                    if found is not None:
+                        return found
+            elif isinstance(value, list):
+                for child in value:
+                    found = find_regex(child)
+                    if found is not None:
+                        return found
+            return None
+
+        self.assertEqual(find_regex(collection.query), r"North\.\*\(A\)")
 
     def test_rbac_dependencies_enforce_roles(self):
         res_user = UserDB(
@@ -301,6 +381,23 @@ class TestUserManagementIntegration(unittest.TestCase):
         me_res = self.client.get("/api/v1/users/me", headers=headers)
         self.assertEqual(me_res.status_code, 200)
         self.assertTrue(me_res.json()["is_coordinator"])
+
+        with patch(
+            "app.api.routers.auth.id_token.verify_oauth2_token",
+            return_value=_google_payload("sub-coord-mem", "coordmem@example.com", "Coord Mem"),
+        ):
+            relogin = self.client.post(
+                "/api/v1/auth/google",
+                json={"id_token": "tok-coord-mem", "role": "resident"},
+            )
+        self.assertEqual(relogin.status_code, 200, relogin.text)
+        self.assertTrue(relogin.json()["user"]["is_coordinator"])
+
+        rotated = self.client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": refresh}
+        )
+        self.assertEqual(rotated.status_code, 200, rotated.text)
+        self.assertTrue(rotated.json()["user"]["is_coordinator"])
 
         # logout-all revokes active refresh sessions
         out_all = self.client.post("/api/v1/auth/logout-all", headers=headers)

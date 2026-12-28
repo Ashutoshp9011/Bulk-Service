@@ -17,14 +17,14 @@ class BatchStatus(str, Enum):
 
 class BatchBase(BaseModel):
     service_name: str = Field(..., min_length=1, max_length=120)
-    service_template_id: Optional[str] = None
+    service_template_id: Optional[str] = Field(default=None, max_length=24)
     variant_name: Optional[str] = Field(default=None, max_length=120)
-    society_id: str = Field(..., min_length=1)
+    society_id: str = Field(..., min_length=1, max_length=24)
     target_count: int = Field(..., ge=1)
-    expected_rate_range: str = Field(..., min_length=1)
-    typical_individual_price: str = Field(..., min_length=1)
+    expected_rate_range: str = Field(..., min_length=1, max_length=80)
+    typical_individual_price: str = Field(..., min_length=1, max_length=80)
     join_deadline: datetime
-    service_window: str = Field(..., min_length=1)
+    service_window: str = Field(..., min_length=1, max_length=120)
 
     @field_validator("service_name", "expected_rate_range", "typical_individual_price", "service_window")
     @classmethod
@@ -36,7 +36,7 @@ class BatchBase(BaseModel):
 
 
 class BatchCreate(BatchBase):
-    coordinator_id: Optional[str] = None
+    pass
 
 
 class BatchUpdate(BaseModel):

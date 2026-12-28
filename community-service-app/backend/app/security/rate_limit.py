@@ -88,6 +88,7 @@ def classify_rate_limit(
         "/api/v1/auth/google",
         "/api/v1/auth/refresh",
         "/api/v1/auth/logout",
+        "/api/v1/auth/logout-all",
     ):
         return ("auth", auth_limit)
 

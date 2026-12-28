@@ -5,7 +5,13 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pymongo.errors import DuplicateKeyError
 
-from app.api.deps import get_current_active_user, require_coordinator, require_resident
+from app.api.deps import (
+    get_current_active_user,
+    require_coordinator,
+    require_resident,
+    require_society_coordinator,
+    require_society_member,
+)
 from app.repositories import (
     AuditLogRepository,
     BatchParticipantRepository,
@@ -40,20 +46,12 @@ def _ensure_aware_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _ensure_resident_society_access(current_user: UserDB, batch_society_id: str) -> None:
-    if current_user.role == UserRole.resident:
-        if not current_user.society_id or current_user.society_id != batch_society_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot access batches from another society",
-            )
-
-
 @router.get("", response_model=List[BatchDB], summary="List active community batches")
 async def get_active_batches(
     society_id: Optional[str] = Query(default=None),
     batch_repo: BatchRepository = Depends(get_batch_repo),
     participant_repo: BatchParticipantRepository = Depends(get_batch_participant_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     current_user: UserDB = Depends(get_current_active_user),
 ):
     if society_id is not None and not ObjectId.is_valid(society_id):
@@ -78,6 +76,9 @@ async def get_active_batches(
         if not current_user.society_id:
             return []
         effective_society_id = current_user.society_id
+        await require_society_member(
+            current_user, effective_society_id, member_repo
+        )
 
     batches = await batch_repo.get_active_batches(society_id=effective_society_id)
     if current_user.role == UserRole.vendor:
@@ -108,6 +109,7 @@ async def create_batch(
     batch_repo: BatchRepository = Depends(get_batch_repo),
     society_repo: SocietyRepository = Depends(get_society_repo),
     template_repo: ServiceTemplateRepository = Depends(get_service_template_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -116,6 +118,10 @@ async def create_batch(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid society ID",
         )
+
+    await require_society_coordinator(
+        current_user, batch_in.society_id, member_repo
+    )
 
     society = await society_repo.get_by_id(batch_in.society_id)
     if not society:
@@ -127,12 +133,6 @@ async def create_batch(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Society is not active",
-        )
-
-    if not current_user.society_id or current_user.society_id != batch_in.society_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Coordinators can only create batches for their own society",
         )
 
     now = datetime.now(timezone.utc)
@@ -155,7 +155,7 @@ async def create_batch(
                 detail="Active service template not found",
             )
 
-    payload = batch_in.model_dump(exclude={"coordinator_id"})
+    payload = batch_in.model_dump()
     payload.update(
         {
             "coordinator_id": str(current_user.id),
@@ -186,6 +186,7 @@ async def get_batch(
     batch_id: str,
     batch_repo: BatchRepository = Depends(get_batch_repo),
     participant_repo: BatchParticipantRepository = Depends(get_batch_participant_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     current_user: UserDB = Depends(get_current_active_user),
 ):
     if not ObjectId.is_valid(batch_id):
@@ -206,7 +207,20 @@ async def get_batch(
             detail="Verified vendor status required",
         )
 
-    _ensure_resident_society_access(current_user, batch.get("society_id", ""))
+    if current_user.role == UserRole.vendor:
+        if (
+            batch.get("status")
+            not in (BatchStatus.COLLECTING.value, BatchStatus.BIDDING.value)
+            and batch.get("selected_vendor_id") != str(current_user.id)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vendor cannot access this batch",
+            )
+    else:
+        await require_society_member(
+            current_user, batch.get("society_id", ""), member_repo
+        )
     is_joined = False
     if current_user.role == UserRole.resident:
         is_joined = bool(
@@ -226,6 +240,7 @@ async def join_batch(
     join_in: BatchJoinRequest,
     batch_repo: BatchRepository = Depends(get_batch_repo),
     participant_repo: BatchParticipantRepository = Depends(get_batch_participant_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_resident),
 ):
@@ -242,13 +257,7 @@ async def join_batch(
             detail="Batch not found",
         )
 
-    if current_user.role == UserRole.vendor and not current_user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Verified vendor status required",
-        )
-
-    _ensure_resident_society_access(current_user, batch.get("society_id", ""))
+    await require_society_member(current_user, batch.get("society_id", ""), member_repo)
 
     if batch.get("status") != BatchStatus.COLLECTING.value:
         raise HTTPException(
@@ -316,6 +325,7 @@ async def leave_batch(
     batch_id: str,
     batch_repo: BatchRepository = Depends(get_batch_repo),
     participant_repo: BatchParticipantRepository = Depends(get_batch_participant_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_resident),
 ):
@@ -332,13 +342,7 @@ async def leave_batch(
             detail="Batch not found",
         )
 
-    if current_user.role == UserRole.vendor and not current_user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Verified vendor status required",
-        )
-
-    _ensure_resident_society_access(current_user, batch.get("society_id", ""))
+    await require_society_member(current_user, batch.get("society_id", ""), member_repo)
 
     if batch.get("status") != BatchStatus.COLLECTING.value:
         raise HTTPException(
@@ -393,11 +397,9 @@ async def get_batch_participants(
             detail="Batch not found",
         )
 
-    if batch.get("coordinator_id") != str(current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can view participants",
-        )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     participants = await participant_repo.get_by_batch(batch_id)
     members = await member_repo.get_by_society(batch["society_id"])
@@ -420,6 +422,7 @@ async def get_batch_participants(
 async def open_batch_bidding(
     batch_id: str,
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -436,11 +439,9 @@ async def open_batch_bidding(
             detail="Batch not found",
         )
 
-    if batch.get("coordinator_id") != str(current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can open bidding",
-        )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     updated = await batch_repo.transition_status(
         batch_id,
@@ -472,6 +473,7 @@ async def update_batch(
     batch_id: str,
     batch_in: BatchUpdate,
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -488,11 +490,9 @@ async def update_batch(
             detail="Batch not found",
         )
 
-    if batch.get("coordinator_id") != str(current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can update this batch",
-        )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     if batch.get("status") not in (BatchStatus.COLLECTING.value, BatchStatus.BIDDING.value):
         raise HTTPException(
@@ -533,6 +533,7 @@ async def cancel_batch(
     batch_id: str,
     cancel_in: Optional[BatchCancelRequest] = None,
     batch_repo: BatchRepository = Depends(get_batch_repo),
+    member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repo),
     current_user: UserDB = Depends(require_coordinator),
 ):
@@ -549,11 +550,9 @@ async def cancel_batch(
             detail="Batch not found",
         )
 
-    if batch.get("coordinator_id") != str(current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the batch coordinator can cancel this batch",
-        )
+    await require_society_coordinator(
+        current_user, batch.get("society_id", ""), member_repo
+    )
 
     reason = cancel_in.reason.strip() if cancel_in and cancel_in.reason else None
     updated = await batch_repo.transition_status(

@@ -22,12 +22,11 @@ class UserBase(BaseModel):
     name: str
     role: UserRole = UserRole.resident
     role_selected: bool = False
-    picture: Optional[str] = None
+    picture: Optional[str] = Field(default=None, max_length=2048)
 
     # Resident specific
     society_id: Optional[str] = None
     unit_number: Optional[str] = None
-    is_coordinator: bool = False
 
     # Vendor specific
     phone: Optional[str] = None
@@ -55,14 +54,14 @@ class UserUpdate(BaseModel):
     """Fields an authenticated user may safely update on their own profile."""
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    picture: Optional[str] = None
+    picture: Optional[str] = Field(default=None, max_length=2048)
     unit_number: Optional[str] = Field(default=None, max_length=64)
     phone: Optional[str] = Field(default=None, min_length=7, max_length=32)
     business_name: Optional[str] = Field(default=None, min_length=1, max_length=160)
     city: Optional[str] = Field(default=None, min_length=1, max_length=80)
     team_size: Optional[int] = Field(default=None, ge=1, le=500)
-    service_categories: Optional[list[str]] = None
-    service_pincodes: Optional[list[str]] = None
+    service_categories: Optional[list[str]] = Field(default=None, max_length=50)
+    service_pincodes: Optional[list[str]] = Field(default=None, max_length=100)
 
     @field_validator("name", "unit_number", "phone", "business_name", "city")
     @classmethod
@@ -82,12 +81,15 @@ class UserUpdate(BaseModel):
         cleaned: list[str] = []
         for entry in items:
             trimmed = entry.strip()
+            if len(trimmed) > 100:
+                raise ValueError("List entries cannot exceed 100 characters")
             if trimmed and trimmed not in cleaned:
                 cleaned.append(trimmed)
         return cleaned
 
 
 class UserDB(UserBase, DBModelMixin):
+    is_coordinator: bool = False
     google_id: Optional[str] = None
     google_sub: Optional[str] = None
     avatar_url: Optional[str] = None

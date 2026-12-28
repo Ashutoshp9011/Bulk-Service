@@ -102,7 +102,7 @@ async def select_onboarding_role(
     user_repo: UserRepository = Depends(get_user_repo),
     member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
 ):
-    if current_user.is_coordinator or current_user.is_verified or current_user.society_id:
+    if current_user.is_verified or current_user.society_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Role cannot be changed after onboarding is finalized",

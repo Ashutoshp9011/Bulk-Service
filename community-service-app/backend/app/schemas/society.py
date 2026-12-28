@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .base import DBModelMixin
 
@@ -30,6 +30,14 @@ class SocietyDB(SocietyBase, DBModelMixin):
 class SocietyJoinRequest(BaseModel):
     block: str = Field(..., min_length=1, max_length=40)
     flat_number: str = Field(..., min_length=1, max_length=40)
+
+    @field_validator("block", "flat_number")
+    @classmethod
+    def strip_non_empty(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Field cannot be blank")
+        return trimmed
 
 
 class SocietyMemberDB(DBModelMixin):
