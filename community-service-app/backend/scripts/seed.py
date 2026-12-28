@@ -2,74 +2,20 @@ import asyncio
 import os
 import sys
 
-from pymongo import ASCENDING, DESCENDING
-
 # Add backend directory to sys.path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.database.connection import close_mongo_connection, get_db
+from app.database.indexes import ensure_indexes
 
 
 async def setup_indexes(db):
     print("Setting up indexes...")
-    # Users
-    await db.users.create_index("google_id", unique=True, sparse=True)
-    await db.users.create_index("google_sub", unique=True, sparse=True)
-    await db.users.create_index("email", unique=True)
-
-    # Sessions
-    await db.sessions.create_index("token_hash", unique=True)
-    await db.sessions.create_index("expires_at", expireAfterSeconds=0)
-
-    # Society Members (one active society per resident)
-    await db.society_members.create_index(
-        [("society_id", ASCENDING), ("user_id", ASCENDING)], unique=True
+    summary = await ensure_indexes(db)
+    print(
+        f"Indexes setup complete (created={len(summary['created'])}, "
+        f"existing={len(summary['existing'])}, conflicts={len(summary['conflicts'])})."
     )
-    await db.society_members.create_index("user_id", unique=True)
-
-    # Audit Logs
-    await db.audit_logs.create_index([("entity_type", ASCENDING), ("entity_id", ASCENDING), ("created_at", DESCENDING)])
-    await db.audit_logs.create_index([("society_id", ASCENDING), ("created_at", DESCENDING)])
-
-    # Vendors (optional supplementary profile collection)
-    await db.vendors.create_index("user_id", unique=True)
-    await db.vendors.create_index("service_pincodes")
-
-    # Batches
-    await db.batches.create_index([("society_id", ASCENDING), ("status", ASCENDING)])
-    await db.batches.create_index("created_at")
-
-    # Batch Participants
-    await db.batch_participants.create_index(
-        [("batch_id", ASCENDING), ("user_id", ASCENDING)], unique=True
-    )
-    await db.batch_participants.create_index("batch_id")
-
-    # Vendor Quotes
-    await db.vendor_quotes.create_index(
-        [("batch_id", ASCENDING), ("vendor_id", ASCENDING)], unique=True
-    )
-    await db.vendor_quotes.create_index("batch_id")
-
-    # Service Slots
-    await db.service_slots.create_index("batch_id")
-
-    # Bookings
-    await db.bookings.create_index(
-        [("batch_id", ASCENDING), ("resident_user_id", ASCENDING)], unique=True
-    )
-    await db.bookings.create_index([("vendor_id", ASCENDING), ("status", ASCENDING)])
-    await db.bookings.create_index(
-        [("resident_user_id", ASCENDING), ("created_at", DESCENDING)]
-    )
-
-    # Reviews & Notifications
-    await db.reviews.create_index("booking_id", unique=True)
-    await db.notifications.create_index(
-        [("user_id", ASCENDING), ("created_at", DESCENDING)]
-    )
-
-    print("Indexes setup complete.")
 
 
 async def seed_data(db):

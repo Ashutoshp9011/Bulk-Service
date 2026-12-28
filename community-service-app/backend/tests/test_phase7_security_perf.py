@@ -9,14 +9,16 @@ from unittest.mock import patch
 from bson import ObjectId
 from fastapi.testclient import TestClient
 import httpx
+from pymongo.errors import PyMongoError
 
 BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND_ROOT not in sys.path:
     sys.path.insert(0, BACKEND_ROOT)
 
-from app.config import settings
+from app.config import settings, validate_runtime_security_settings
 from app.database import connection
-from app.main import app
+from app.database.indexes import INDEX_SPECS, IndexSpec, ensure_indexes
+from app.main import app, lifespan
 from app.security.jwt import create_access_token
 from app.security.rate_limit import rate_limiter
 
@@ -254,3 +256,269 @@ class TestPhase7SecurityAndPerf(unittest.TestCase):
             self.assertEqual(filtered.json()["items"][0]["quote"]["status"], "ACCEPTED")
         finally:
             self.client.portal.call(_cleanup)
+
+    def test_05_startup_indexes_idempotent_ixscan_and_safe_failure(self):
+        async def _verify_indexes_and_plans():
+            db = connection.get_db()
+            first = await ensure_indexes(db)
+            second = await ensure_indexes(db)
+            self.assertEqual(second["created"], [])
+            self.assertEqual(second["conflicts"], [])
+            self.assertEqual(len(second["existing"]), len(INDEX_SPECS))
+
+            vq_info = await db.vendor_quotes.index_information()
+            vq_keys = [list(v["key"]) for v in vq_info.values()]
+            self.assertIn([("batch_id", 1), ("vendor_id", 1)], vq_keys)
+            self.assertIn([("vendor_id", 1), ("updated_at", -1)], vq_keys)
+
+            batch_info = await db.batches.index_information()
+            batch_keys = [list(v["key"]) for v in batch_info.values()]
+            self.assertIn([("selected_vendor_id", 1)], batch_keys)
+            self.assertIn([("society_id", 1), ("status", 1)], batch_keys)
+
+            sess_info = await db.sessions.index_information()
+            sess_keys = [list(v["key"]) for v in sess_info.values()]
+            self.assertIn([("user_id", 1)], sess_keys)
+            self.assertIn([("token_hash", 1)], sess_keys)
+
+            # Verify Atlas query planner chooses IXSCAN instead of COLLSCAN
+            vq_explain = await db.command(
+                "explain",
+                {
+                    "find": "vendor_quotes",
+                    "filter": {"vendor_id": "v1"},
+                    "sort": {"updated_at": -1},
+                },
+                verbosity="executionStats",
+            )
+            batch_explain = await db.command(
+                "explain",
+                {"find": "batches", "filter": {"selected_vendor_id": "v1"}},
+                verbosity="executionStats",
+            )
+            sess_explain = await db.command(
+                "explain",
+                {"find": "sessions", "filter": {"user_id": "u1"}},
+                verbosity="executionStats",
+            )
+            return first, vq_explain, batch_explain, sess_explain
+
+        def _extract_stages(plan_node):
+            stages = []
+            if isinstance(plan_node, dict):
+                if "stage" in plan_node:
+                    stages.append(plan_node["stage"])
+                for child_key in ("inputStage", "winningPlan", "queryPlanner"):
+                    if child_key in plan_node:
+                        stages.extend(_extract_stages(plan_node[child_key]))
+                for child in plan_node.get("inputStages", []):
+                    stages.extend(_extract_stages(child))
+            return stages
+
+        _first, vq_ex, batch_ex, sess_ex = self.client.portal.call(_verify_indexes_and_plans)
+        for label, ex in (
+            ("vendor_quotes", vq_ex),
+            ("batches", batch_ex),
+            ("sessions", sess_ex),
+        ):
+            stages = _extract_stages(ex)
+            self.assertIn("IXSCAN", stages, f"Expected IXSCAN for {label}, got {stages}")
+            self.assertNotIn("COLLSCAN", stages, f"Unexpected COLLSCAN for {label}")
+
+        # Verify idempotency when an index already exists with differing options (no overwrite crash)
+        async def _verify_conflict_and_lifespan_safety():
+            db = connection.get_db()
+            conflicting = await ensure_indexes(
+                db,
+                specs=[
+                    IndexSpec(
+                        collection="sessions",
+                        keys=(("user_id", 1),),
+                        unique=True,
+                        purpose="Conflicting unique option test",
+                    )
+                ],
+            )
+            self.assertEqual(conflicting["created"], [])
+            self.assertEqual(len(conflicting["conflicts"]), 1)
+
+            # Lifespan startup survives ensure_indexes database errors safely on same loop
+            with (
+                patch(
+                    "app.main.ensure_indexes",
+                    side_effect=PyMongoError("simulated index setup failure"),
+                ),
+                patch("app.main.close_mongo_connection", return_value=None),
+            ):
+                async with lifespan(app):
+                    pass
+
+        self.client.portal.call(_verify_conflict_and_lifespan_safety)
+
+    def test_06_quote_privacy_and_post_selection_access(self):
+        async def _seed():
+            db = connection.get_db()
+            for name in ("users", "societies", "batches", "vendor_quotes"):
+                await db[name].delete_many({})
+            now = datetime.now(timezone.utc)
+            soc1 = await db.societies.insert_one(
+                {"name": "Green Valley", "city": "Pune", "area": "Baner", "pincode": "411045", "active": True}
+            )
+            soc2 = await db.societies.insert_one(
+                {"name": "Other Heights", "city": "Pune", "area": "Wakad", "pincode": "411057", "active": True}
+            )
+            coord = await db.users.insert_one(
+                {"email": "coord_priv@example.com", "name": "Coord", "role": "resident", "is_coordinator": True, "society_id": str(soc1.inserted_id), "status": "active"}
+            )
+            res1 = await db.users.insert_one(
+                {"email": "res1_priv@example.com", "name": "Res1", "role": "resident", "is_coordinator": False, "society_id": str(soc1.inserted_id), "status": "active"}
+            )
+            res2 = await db.users.insert_one(
+                {"email": "res2_priv@example.com", "name": "Res2", "role": "resident", "is_coordinator": False, "society_id": str(soc2.inserted_id), "status": "active"}
+            )
+            v1 = await db.users.insert_one(
+                {"email": "v1_priv@example.com", "name": "Vendor1", "role": "vendor", "is_verified": True, "status": "active"}
+            )
+            v2 = await db.users.insert_one(
+                {"email": "v2_priv@example.com", "name": "Vendor2", "role": "vendor", "is_verified": True, "status": "active"}
+            )
+            batch = await db.batches.insert_one(
+                {
+                    "service_name": "AC Service",
+                    "society_id": str(soc1.inserted_id),
+                    "target_count": 10,
+                    "expected_rate_range": "400-500",
+                    "typical_individual_price": "700",
+                    "join_deadline": now + timedelta(days=3),
+                    "service_window": "Weekend",
+                    "coordinator_id": str(coord.inserted_id),
+                    "status": "BIDDING",
+                    "joined_count": 5,
+                    "total_units": 5,
+                    "vendors_interested": 2,
+                    "created_at": now,
+                }
+            )
+            q1 = await db.vendor_quotes.insert_one(
+                {
+                    "batch_id": str(batch.inserted_id),
+                    "vendor_id": str(v1.inserted_id),
+                    "price_per_unit": 410.0,
+                    "team_size": 3,
+                    "completion_days": 1,
+                    "warranty_days": 30,
+                    "status": "PENDING",
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+            await db.vendor_quotes.insert_one(
+                {
+                    "batch_id": str(batch.inserted_id),
+                    "vendor_id": str(v2.inserted_id),
+                    "price_per_unit": 440.0,
+                    "team_size": 2,
+                    "completion_days": 2,
+                    "warranty_days": 15,
+                    "status": "PENDING",
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+            return (
+                str(batch.inserted_id),
+                str(q1.inserted_id),
+                str(coord.inserted_id),
+                str(res1.inserted_id),
+                str(res2.inserted_id),
+                str(v1.inserted_id),
+            )
+
+        async def _cleanup():
+            db = connection.get_db()
+            for name in ("users", "societies", "batches", "vendor_quotes", "audit_logs"):
+                await db[name].delete_many({})
+
+        batch_id, q1_id, coord_id, res1_id, res2_id, v1_id = self.client.portal.call(_seed)
+        try:
+            coord_hdr = {"Authorization": f"Bearer {create_access_token(coord_id)}"}
+            res1_hdr = {"Authorization": f"Bearer {create_access_token(res1_id)}"}
+            res2_hdr = {"Authorization": f"Bearer {create_access_token(res2_id)}"}
+            v1_hdr = {"Authorization": f"Bearer {create_access_token(v1_id)}"}
+
+            # Pre-selection: non-coordinator same-society resident and other-society resident are blocked
+            pre_res1 = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=res1_hdr)
+            self.assertEqual(pre_res1.status_code, 403)
+            pre_res2 = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=res2_hdr)
+            self.assertEqual(pre_res2.status_code, 403)
+
+            # Vendor sees only own quote; coordinator sees both quotes
+            v1_list = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=v1_hdr)
+            self.assertEqual(v1_list.status_code, 200)
+            self.assertEqual(len(v1_list.json()), 1)
+            self.assertEqual(v1_list.json()[0]["vendor_id"], v1_id)
+
+            coord_list = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=coord_hdr)
+            self.assertEqual(coord_list.status_code, 200)
+            self.assertEqual(len(coord_list.json()), 2)
+
+            # Coordinator accepts q1 -> post-selection resident sees ONLY winning quote q1
+            accept_res = self.client.post(f"/api/v1/quotes/{q1_id}/accept", headers=coord_hdr)
+            self.assertEqual(accept_res.status_code, 200)
+
+            post_res1 = self.client.get(f"/api/v1/quotes/batch/{batch_id}", headers=res1_hdr)
+            self.assertEqual(post_res1.status_code, 200)
+            self.assertEqual(len(post_res1.json()), 1)
+            self.assertEqual(post_res1.json()[0]["_id"], q1_id)
+            self.assertEqual(post_res1.json()[0]["status"], "ACCEPTED")
+        finally:
+            self.client.portal.call(_cleanup)
+
+    def test_07_production_security_validation_and_cors(self):
+        with self.assertRaises(ValueError) as weak_ctx:
+            validate_runtime_security_settings(
+                environment="production",
+                jwt_secret="change_this_to_a_long_random_secret",
+                cors_origins=["https://app.example.com"],
+            )
+        self.assertNotIn("change_this_to_a_long_random_secret", str(weak_ctx.exception))
+
+        with self.assertRaises(ValueError):
+            validate_runtime_security_settings(
+                environment="production",
+                jwt_secret="short-secret",
+                cors_origins=["https://app.example.com"],
+            )
+
+        with self.assertRaises(ValueError):
+            validate_runtime_security_settings(
+                environment="production",
+                jwt_secret="a" * 40,
+                cors_origins=["*"],
+            )
+
+        # Development allows flexible local secrets; production passes with strong config
+        validate_runtime_security_settings("development", "short", ["http://localhost:8081"])
+        validate_runtime_security_settings("production", "a" * 40, ["https://app.example.com"])
+
+        allowed_origin = settings.cors_origins_list[0]
+        preflight_ok = self.client.options(
+            "/api/v1/services",
+            headers={
+                "Origin": allowed_origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "Authorization,Content-Type",
+            },
+        )
+        self.assertEqual(preflight_ok.status_code, 200)
+        self.assertEqual(preflight_ok.headers.get("access-control-allow-origin"), allowed_origin)
+        self.assertNotEqual(preflight_ok.headers.get("access-control-allow-methods"), "*")
+
+        preflight_bad = self.client.options(
+            "/api/v1/services",
+            headers={
+                "Origin": "https://evil.example.com",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        self.assertIsNone(preflight_bad.headers.get("access-control-allow-origin"))

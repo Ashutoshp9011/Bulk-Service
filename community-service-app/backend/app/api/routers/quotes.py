@@ -159,7 +159,7 @@ async def get_my_quotes(
 @router.get(
     "/batch/{batch_id}",
     response_model=List[QuoteDB],
-    summary="List quotations for a batch (residents/coordinators see all; vendors see own)",
+    summary="List quotations for a batch (coordinators see all; vendors see own; residents see selected quote post-selection)",
 )
 async def get_quotes_for_batch(
     batch_id: str,
@@ -195,8 +195,22 @@ async def get_quotes_for_batch(
             detail="Cannot view quotations for another society's batch",
         )
 
-    quotes = await quote_repo.get_by_batch(batch_id)
-    return [QuoteDB(**q) for q in quotes]
+    if current_user.is_coordinator:
+        quotes = await quote_repo.get_by_batch(batch_id)
+        return [QuoteDB(**q) for q in quotes]
+
+    if (
+        batch.get("status")
+        in (BatchStatus.VENDOR_SELECTED.value, BatchStatus.COMPLETED.value)
+        and batch.get("selected_quote_id")
+    ):
+        selected_quote = await quote_repo.get_by_id(str(batch["selected_quote_id"]))
+        return [QuoteDB(**selected_quote)] if selected_quote else []
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Coordinator privileges required to view vendor quotations before selection",
+    )
 
 
 @router.patch(

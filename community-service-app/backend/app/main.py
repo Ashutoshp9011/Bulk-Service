@@ -7,8 +7,9 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
 from app.api.routers import api_router
-from app.config import settings
+from app.config import settings, validate_runtime_security_settings
 from app.database.connection import close_mongo_connection, get_db, ping_db
+from app.database.indexes import ensure_indexes
 from app.security.rate_limit import (
     classify_rate_limit,
     get_client_ip,
@@ -21,11 +22,29 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_runtime_security_settings(
+        environment=settings.ENVIRONMENT,
+        jwt_secret=settings.JWT_SECRET,
+        cors_origins=settings.cors_origins_list,
+    )
     rate_limiter.clear()
     try:
-        get_db()
+        db = get_db()
         if await ping_db():
             logger.info("Connected to MongoDB database '%s'.", settings.MONGODB_DATABASE)
+            try:
+                index_summary = await ensure_indexes(db)
+                logger.info(
+                    "MongoDB index check complete (created=%d, existing=%d, conflicts=%d).",
+                    len(index_summary["created"]),
+                    len(index_summary["existing"]),
+                    len(index_summary["conflicts"]),
+                )
+            except Exception as idx_exc:
+                logger.warning(
+                    "MongoDB index setup warning during startup (%s).",
+                    type(idx_exc).__name__,
+                )
         else:
             logger.error(
                 "MongoDB ping failed during startup for database '%s'. "
@@ -79,8 +98,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 
