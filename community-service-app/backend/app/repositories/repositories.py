@@ -237,6 +237,16 @@ class QuoteRepository(BaseRepository):
         )
 
 
+class ServiceSlotRepository(BaseRepository):
+    async def get_by_batch(
+        self, batch_id: str, active_only: bool = False
+    ) -> List[Dict[str, Any]]:
+        query: Dict[str, Any] = {"batch_id": batch_id}
+        if active_only:
+            query["is_active"] = True
+        return await self.get_all(query, sort=[("starts_at", 1)])
+
+
 class RefreshSessionRepository(BaseRepository):
     async def create_session(
         self, user_id: str, token_hash: str, expires_at: datetime

@@ -17,6 +17,7 @@ from app.config import settings
 from app.database import connection
 from app.main import app
 from app.security.jwt import create_access_token, create_refresh_token
+from app.security.rate_limit import rate_limiter
 
 
 def _google_payload(
@@ -48,6 +49,9 @@ async def _wipe_test_collections(db) -> None:
 
 class TestPhase6ComprehensiveE2E(unittest.TestCase):
     """Comprehensive Phase 6 E2E, RBAC, negative, edge-case, and concurrency test suite."""
+
+    def setUp(self) -> None:
+        rate_limiter.clear()
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -294,6 +298,116 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
             & set(response.json()[0])
         )
 
+    def test_service_slots_require_awarded_vendor_and_batch_participation(self):
+        vendor = self._login(
+            "sub-slot-vendor", "slot-vendor@example.com", "Slot Vendor", role="vendor"
+        )
+        resident = self._login(
+            "sub-slot-resident",
+            "slot-resident@example.com",
+            "Slot Resident",
+        )
+        other_vendor = self._login(
+            "sub-other-slot-vendor",
+            "other-slot-vendor@example.com",
+            "Other Slot Vendor",
+            role="vendor",
+        )
+        batch_id = ObjectId()
+
+        async def _seed_slot_batch():
+            db = connection.get_db()
+            await db.users.update_many(
+                {
+                    "_id": {
+                        "$in": [
+                            ObjectId(vendor["user"]["_id"]),
+                            ObjectId(other_vendor["user"]["_id"]),
+                        ]
+                    }
+                },
+                {"$set": {"is_verified": True}},
+            )
+            await db.batches.insert_one(
+                {
+                    "_id": batch_id,
+                    "service_name": "AC Service",
+                    "society_id": self.society_id,
+                    "target_count": 1,
+                    "expected_rate_range": "450-520",
+                    "typical_individual_price": "710",
+                    "join_deadline": datetime.now(timezone.utc) + timedelta(days=3),
+                    "service_window": "Weekend",
+                    "coordinator_id": str(ObjectId()),
+                    "status": "VENDOR_SELECTED",
+                    "joined_count": 1,
+                    "total_units": 1,
+                    "vendors_interested": 1,
+                    "selected_vendor_id": vendor["user"]["_id"],
+                    "selected_quote_id": str(ObjectId()),
+                }
+            )
+            await db.society_members.insert_one(
+                {
+                    "society_id": self.society_id,
+                    "user_id": resident["user"]["_id"],
+                    "block": "A",
+                    "flat_number": "101",
+                    "is_coordinator": False,
+                }
+            )
+            await db.batch_participants.insert_one(
+                {
+                    "batch_id": str(batch_id),
+                    "user_id": resident["user"]["_id"],
+                    "unit_count": 1,
+                    "details": "",
+                    "joined_at": datetime.now(timezone.utc),
+                }
+            )
+
+        self.client.portal.call(_seed_slot_batch)
+        starts_at = datetime.now(timezone.utc) + timedelta(days=1)
+        slot_payload = {
+            "batch_id": str(batch_id),
+            "starts_at": starts_at.isoformat(),
+            "ends_at": (starts_at + timedelta(hours=1)).isoformat(),
+            "capacity": 2,
+        }
+        vendor_headers = {"Authorization": f"Bearer {vendor['access_token']}"}
+        other_vendor_headers = {
+            "Authorization": f"Bearer {other_vendor['access_token']}"
+        }
+        resident_headers = {"Authorization": f"Bearer {resident['access_token']}"}
+
+        created = self.client.post(
+            "/api/v1/slots", headers=vendor_headers, json=slot_payload
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(created.json()["available_capacity"], 2)
+
+        denied_vendor = self.client.post(
+            "/api/v1/slots", headers=other_vendor_headers, json=slot_payload
+        )
+        self.assertEqual(denied_vendor.status_code, 403)
+
+        visible_slots = self.client.get(
+            "/api/v1/slots",
+            headers=resident_headers,
+            params={"batch_id": str(batch_id)},
+        )
+        self.assertEqual(visible_slots.status_code, 200, visible_slots.text)
+        self.assertEqual([slot["_id"] for slot in visible_slots.json()], [created.json()["_id"]])
+
+        invalid_window = {
+            **slot_payload,
+            "starts_at": starts_at.replace(tzinfo=None).isoformat(),
+        }
+        invalid = self.client.post(
+            "/api/v1/slots", headers=vendor_headers, json=invalid_window
+        )
+        self.assertEqual(invalid.status_code, 422)
+
     def test_03_quote_concurrency_and_isolation_bugs(self):
         coord = self._login("sub-q-coord", "qcoord@example.com", "Q Coord")
         v1 = self._login("sub-q-v1", "qv1@example.com", "Vendor 1", role="vendor")
@@ -454,9 +568,9 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
             ).status_code,
             422,
         )
-        # Missing booking/slot/review endpoints return 404
+        # Booking and review APIs are not implemented yet; slots require a batch ID.
         self.assertEqual(self.client.get("/api/v1/bookings", headers=hdr).status_code, 404)
-        self.assertEqual(self.client.get("/api/v1/slots", headers=hdr).status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/slots", headers=hdr).status_code, 422)
         self.assertEqual(self.client.get("/api/v1/reviews", headers=hdr).status_code, 404)
 
 

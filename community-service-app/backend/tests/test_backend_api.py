@@ -148,6 +148,7 @@ class TestBackendAPI(unittest.TestCase):
             "/api/v1/services",
             "/api/v1/batches",
             "/api/v1/quotes",
+            "/api/v1/slots",
         ):
             self.assertIn(expected, paths)
 
