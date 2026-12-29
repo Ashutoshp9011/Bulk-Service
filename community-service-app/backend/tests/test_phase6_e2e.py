@@ -211,6 +211,89 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
         res = self.client.get("/api/v1/batches", headers=v_hdr)
         self.assertEqual(res.status_code, 403, f"Unverified vendor accessed opportunities: {res.status_code}")
 
+    def test_verified_vendor_only_sees_matching_opportunities(self):
+        vendor = self._login(
+            "sub-matched-vendor",
+            "matched-vendor@example.com",
+            "Matched Vendor",
+            role="vendor",
+        )
+        vendor_id = vendor["user"]["_id"]
+        second_society_id = ObjectId()
+        matching_batch_id = ObjectId()
+        wrong_service_batch_id = ObjectId()
+        wrong_pincode_batch_id = ObjectId()
+
+        async def _seed_matching_opportunities():
+            db = connection.get_db()
+            await db.users.update_one(
+                {"_id": ObjectId(vendor_id)},
+                {
+                    "$set": {
+                        "is_verified": True,
+                        "service_categories": ["ac service"],
+                        "service_pincodes": ["411045"],
+                    }
+                },
+            )
+            await db.societies.insert_one(
+                {
+                    "_id": second_society_id,
+                    "name": "Blue Ridge",
+                    "city": "Pune",
+                    "pincode": "411057",
+                    "active": True,
+                }
+            )
+            shared_batch = {
+                "target_count": 10,
+                "expected_rate_range": "₹450–₹520",
+                "typical_individual_price": "₹650–₹750",
+                "join_deadline": datetime.now(timezone.utc) + timedelta(days=3),
+                "service_window": "Weekend",
+                "coordinator_id": str(ObjectId()),
+                "status": "BIDDING",
+                "joined_count": 5,
+                "total_units": 8,
+                "vendors_interested": 0,
+                "selected_vendor_id": None,
+                "selected_quote_id": None,
+                "created_at": datetime.now(timezone.utc),
+            }
+            await db.batches.insert_many(
+                [
+                    {
+                        **shared_batch,
+                        "_id": matching_batch_id,
+                        "service_name": "AC Service",
+                        "society_id": self.society_id,
+                    },
+                    {
+                        **shared_batch,
+                        "_id": wrong_service_batch_id,
+                        "service_name": "Plumbing",
+                        "society_id": self.society_id,
+                    },
+                    {
+                        **shared_batch,
+                        "_id": wrong_pincode_batch_id,
+                        "service_name": "AC Service",
+                        "society_id": str(second_society_id),
+                    },
+                ]
+            )
+
+        self.client.portal.call(_seed_matching_opportunities)
+        headers = {"Authorization": f"Bearer {vendor['access_token']}"}
+        response = self.client.get("/api/v1/batches", headers=headers)
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual([item["_id"] for item in response.json()], [str(matching_batch_id)])
+        self.assertFalse(
+            {"resident_name", "email", "phone", "flat_number"}
+            & set(response.json()[0])
+        )
+
     def test_03_quote_concurrency_and_isolation_bugs(self):
         coord = self._login("sub-q-coord", "qcoord@example.com", "Q Coord")
         v1 = self._login("sub-q-v1", "qv1@example.com", "Vendor 1", role="vendor")
