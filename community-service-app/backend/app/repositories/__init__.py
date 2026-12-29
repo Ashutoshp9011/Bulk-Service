@@ -5,6 +5,7 @@ from .repositories import (
     AuditLogRepository,
     BatchParticipantRepository,
     BatchRepository,
+    BookingRepository,
     QuoteRepository,
     RefreshSessionRepository,
     ServiceSlotRepository,
@@ -39,6 +40,10 @@ def get_batch_participant_repo() -> BatchParticipantRepository:
     return BatchParticipantRepository(get_db().batch_participants)
 
 
+def get_booking_repo() -> BookingRepository:
+    return BookingRepository(get_db().bookings)
+
+
 def get_quote_repo() -> QuoteRepository:
     return QuoteRepository(get_db().vendor_quotes)
 
@@ -63,6 +68,7 @@ __all__ = [
     "ServiceTemplateRepository",
     "BatchRepository",
     "BatchParticipantRepository",
+    "BookingRepository",
     "QuoteRepository",
     "ServiceSlotRepository",
     "RefreshSessionRepository",
@@ -73,6 +79,7 @@ __all__ = [
     "get_service_template_repo",
     "get_batch_repo",
     "get_batch_participant_repo",
+    "get_booking_repo",
     "get_quote_repo",
     "get_service_slot_repo",
     "get_refresh_session_repo",

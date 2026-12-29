@@ -408,6 +408,195 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 422)
 
+    def test_residents_confirm_and_schedule_with_atomic_slot_capacity(self):
+        vendor = self._login(
+            "sub-booking-vendor",
+            "booking-vendor@example.com",
+            "Booking Vendor",
+            role="vendor",
+        )
+        resident_one = self._login(
+            "sub-booking-resident-one",
+            "booking-resident-one@example.com",
+            "Booking Resident One",
+        )
+        resident_two = self._login(
+            "sub-booking-resident-two",
+            "booking-resident-two@example.com",
+            "Booking Resident Two",
+        )
+        outsider = self._login(
+            "sub-booking-outsider",
+            "booking-outsider@example.com",
+            "Booking Outsider",
+        )
+        batch_id = ObjectId()
+        quote_id = ObjectId()
+        slot_id = ObjectId()
+        slot_start = datetime.now(timezone.utc) + timedelta(days=1)
+
+        async def _seed_booking_flow():
+            db = connection.get_db()
+            await db.bookings.create_index(
+                [("batch_id", 1), ("resident_user_id", 1)], unique=True
+            )
+            await db.users.update_one(
+                {"_id": ObjectId(vendor["user"]["_id"])},
+                {
+                    "$set": {
+                        "is_verified": True,
+                        "business_name": "Reliable Repairs",
+                    }
+                },
+            )
+            await db.batches.insert_one(
+                {
+                    "_id": batch_id,
+                    "service_name": "AC Service",
+                    "society_id": self.society_id,
+                    "target_count": 2,
+                    "expected_rate_range": "450-520",
+                    "typical_individual_price": "710",
+                    "join_deadline": datetime.now(timezone.utc) + timedelta(days=3),
+                    "service_window": "Weekend",
+                    "coordinator_id": str(ObjectId()),
+                    "status": "VENDOR_SELECTED",
+                    "joined_count": 2,
+                    "total_units": 3,
+                    "vendors_interested": 1,
+                    "selected_vendor_id": vendor["user"]["_id"],
+                    "selected_quote_id": str(quote_id),
+                }
+            )
+            await db.vendor_quotes.insert_one(
+                {
+                    "_id": quote_id,
+                    "batch_id": str(batch_id),
+                    "vendor_id": vendor["user"]["_id"],
+                    "price_per_unit": 450.25,
+                    "team_size": 3,
+                    "completion_days": 2,
+                    "warranty_days": 30,
+                    "status": "ACCEPTED",
+                }
+            )
+            await db.service_slots.insert_one(
+                {
+                    "_id": slot_id,
+                    "batch_id": str(batch_id),
+                    "vendor_id": vendor["user"]["_id"],
+                    "starts_at": slot_start,
+                    "ends_at": slot_start + timedelta(hours=1),
+                    "capacity": 1,
+                    "reserved_count": 0,
+                    "is_active": True,
+                    "created_at": datetime.now(timezone.utc),
+                }
+            )
+            await db.society_members.insert_many(
+                [
+                    {
+                        "society_id": self.society_id,
+                        "user_id": resident["user"]["_id"],
+                        "block": "A",
+                        "flat_number": flat,
+                        "is_coordinator": False,
+                    }
+                    for resident, flat in (
+                        (resident_one, "101"),
+                        (resident_two, "102"),
+                    )
+                ]
+            )
+            await db.batch_participants.insert_many(
+                [
+                    {
+                        "batch_id": str(batch_id),
+                        "user_id": resident["user"]["_id"],
+                        "unit_count": units,
+                        "details": "",
+                        "joined_at": datetime.now(timezone.utc),
+                    }
+                    for resident, units in ((resident_one, 2), (resident_two, 1))
+                ]
+            )
+
+        self.client.portal.call(_seed_booking_flow)
+        resident_one_headers = {
+            "Authorization": f"Bearer {resident_one['access_token']}"
+        }
+        resident_two_headers = {
+            "Authorization": f"Bearer {resident_two['access_token']}"
+        }
+        vendor_headers = {"Authorization": f"Bearer {vendor['access_token']}"}
+
+        confirmed_one = self.client.post(
+            "/api/v1/bookings",
+            headers=resident_one_headers,
+            json={"batch_id": str(batch_id)},
+        )
+        self.assertEqual(confirmed_one.status_code, 201, confirmed_one.text)
+        booking_one = confirmed_one.json()
+        self.assertEqual(booking_one["status"], "CONFIRMED")
+        self.assertEqual(booking_one["unit_count"], 2)
+        self.assertEqual(booking_one["unit_price_paise"], 45025)
+        self.assertEqual(booking_one["unit_label"], "A-101")
+        self.assertEqual(booking_one["vendor_business_name"], "Reliable Repairs")
+        self.assertNotIn("resident_user_id", booking_one)
+
+        confirmed_two = self.client.post(
+            "/api/v1/bookings",
+            headers=resident_two_headers,
+            json={"batch_id": str(batch_id)},
+        )
+        self.assertEqual(confirmed_two.status_code, 201, confirmed_two.text)
+        duplicate = self.client.post(
+            "/api/v1/bookings",
+            headers=resident_one_headers,
+            json={"batch_id": str(batch_id)},
+        )
+        self.assertEqual(duplicate.status_code, 409)
+
+        scheduled_one = self.client.post(
+            f"/api/v1/bookings/{booking_one['_id']}/schedule",
+            headers=resident_one_headers,
+            json={"slot_id": str(slot_id)},
+        )
+        self.assertEqual(scheduled_one.status_code, 200, scheduled_one.text)
+        self.assertEqual(scheduled_one.json()["status"], "SCHEDULED")
+
+        overbooked = self.client.post(
+            f"/api/v1/bookings/{confirmed_two.json()['_id']}/schedule",
+            headers=resident_two_headers,
+            json={"slot_id": str(slot_id)},
+        )
+        self.assertEqual(overbooked.status_code, 409)
+
+        async def _read_reservations():
+            db = connection.get_db()
+            slot = await db.service_slots.find_one({"_id": slot_id})
+            batch = await db.batches.find_one({"_id": batch_id})
+            return slot["reserved_count"], batch["status"]
+
+        reserved_count, batch_status = self.client.portal.call(_read_reservations)
+        self.assertEqual(reserved_count, 1)
+        self.assertEqual(batch_status, "SCHEDULING")
+        self.assertEqual(
+            self.client.get("/api/v1/bookings", headers=resident_one_headers).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/bookings", headers=vendor_headers).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/v1/bookings/{booking_one['_id']}",
+                headers={"Authorization": f"Bearer {outsider['access_token']}"},
+            ).status_code,
+            403,
+        )
+
     def test_03_quote_concurrency_and_isolation_bugs(self):
         coord = self._login("sub-q-coord", "qcoord@example.com", "Q Coord")
         v1 = self._login("sub-q-v1", "qv1@example.com", "Vendor 1", role="vendor")
@@ -568,8 +757,8 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
             ).status_code,
             422,
         )
-        # Booking and review APIs are not implemented yet; slots require a batch ID.
-        self.assertEqual(self.client.get("/api/v1/bookings", headers=hdr).status_code, 404)
+        # Booking list is available; slots require a batch ID and reviews are not implemented yet.
+        self.assertEqual(self.client.get("/api/v1/bookings", headers=hdr).status_code, 200)
         self.assertEqual(self.client.get("/api/v1/slots", headers=hdr).status_code, 422)
         self.assertEqual(self.client.get("/api/v1/reviews", headers=hdr).status_code, 404)
 
