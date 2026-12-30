@@ -107,7 +107,7 @@ export default function QuoteStatusScreen() {
                   <View className="flex-row items-start">
                     <MessageSquare size={16} color="#727272" className="mr-2 mt-0.5" />
                     <Text variant="body" className="flex-1 text-primaryText italic">
-                      "{quote.revisionMessage}"
+                      &ldquo;{quote.revisionMessage}&rdquo;
                     </Text>
                   </View>
                 </View>

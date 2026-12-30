@@ -3,7 +3,7 @@ import { Text } from '../../../../components/ui/Text';
 import { Button } from '../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { IS_MOCK_MODE } from '../../../../services/config';
 import {
   useBatchDetailQuery,
@@ -17,10 +17,10 @@ export default function SubmitQuoteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const batchId = typeof id === 'string' ? id : '';
   const router = useRouter();
-  const [price, setPrice] = useState('');
-  const [teamSize, setTeamSize] = useState('');
-  const [completionDays, setCompletionDays] = useState('');
-  const [warrantyDays, setWarrantyDays] = useState('');
+  const [priceInput, setPriceInput] = useState<string | null>(null);
+  const [teamSizeInput, setTeamSizeInput] = useState<string | null>(null);
+  const [completionDaysInput, setCompletionDaysInput] = useState<string | null>(null);
+  const [warrantyDaysInput, setWarrantyDaysInput] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const { data: batch } = useBatchDetailQuery(batchId);
@@ -30,14 +30,12 @@ export default function SubmitQuoteScreen() {
   const submitMutation = useSubmitQuoteMutation();
   const updateMutation = useUpdateQuoteMutation();
 
-  useEffect(() => {
-    if (existingQuote && !price && !teamSize) {
-      setPrice(String(existingQuote.price_per_unit));
-      setTeamSize(String(existingQuote.team_size));
-      setCompletionDays(String(existingQuote.completion_days));
-      setWarrantyDays(String(existingQuote.warranty_days));
-    }
-  }, [existingQuote]);
+  const price = priceInput ?? (existingQuote ? String(existingQuote.price_per_unit) : '');
+  const teamSize = teamSizeInput ?? (existingQuote ? String(existingQuote.team_size) : '');
+  const completionDays =
+    completionDaysInput ?? (existingQuote ? String(existingQuote.completion_days) : '');
+  const warrantyDays =
+    warrantyDaysInput ?? (existingQuote ? String(existingQuote.warranty_days) : '');
 
   const isValid = Boolean(price.trim() && teamSize.trim() && completionDays.trim() && warrantyDays.trim());
 
@@ -129,7 +127,7 @@ export default function SubmitQuoteScreen() {
               placeholderTextColor="#C4C4C4"
               keyboardType="numeric"
               value={price}
-              onChangeText={setPrice}
+              onChangeText={setPriceInput}
             />
           </View>
 
@@ -143,7 +141,7 @@ export default function SubmitQuoteScreen() {
               placeholderTextColor="#C4C4C4"
               keyboardType="numeric"
               value={teamSize}
-              onChangeText={setTeamSize}
+              onChangeText={setTeamSizeInput}
             />
           </View>
 
@@ -157,7 +155,7 @@ export default function SubmitQuoteScreen() {
               placeholderTextColor="#C4C4C4"
               keyboardType="numeric"
               value={completionDays}
-              onChangeText={setCompletionDays}
+              onChangeText={setCompletionDaysInput}
             />
           </View>
 
@@ -171,7 +169,7 @@ export default function SubmitQuoteScreen() {
               placeholderTextColor="#C4C4C4"
               keyboardType="numeric"
               value={warrantyDays}
-              onChangeText={setWarrantyDays}
+              onChangeText={setWarrantyDaysInput}
             />
           </View>
 

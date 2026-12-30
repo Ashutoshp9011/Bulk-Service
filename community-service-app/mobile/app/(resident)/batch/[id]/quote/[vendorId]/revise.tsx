@@ -89,7 +89,7 @@ export default function RequestRevisionScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <Text variant="body" className="text-secondaryText mb-6">
-            Ask the vendor to revise their quotation based on the community's needs.
+            Ask the vendor to revise their quotation based on the community&apos;s needs.
           </Text>
 
           <Text variant="h3" className="font-bold mb-4">What needs revision?</Text>
