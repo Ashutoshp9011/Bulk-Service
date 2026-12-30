@@ -5,7 +5,6 @@ import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldAlert } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import {
   useBookingDetailQuery,
   useGenerateCompletionOtpMutation,
@@ -32,17 +31,6 @@ export default function ResidentVerifyScreen() {
 
   const handleGenerateOtp = async () => {
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      setOtpState({
-        booking_id: bookingId,
-        otp: '428190',
-        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        attempts_remaining: 5,
-        regenerated: Boolean(otpState),
-      });
-      return;
-    }
-
     try {
       const res = await generateOtpMutation.mutateAsync(bookingId);
       setOtpState(res);
@@ -51,7 +39,7 @@ export default function ResidentVerifyScreen() {
     }
   };
 
-  if (!IS_MOCK_MODE && isLoading) {
+  if (isLoading) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center">
         <ActivityIndicator size="large" color="#182B3A" />
@@ -59,7 +47,7 @@ export default function ResidentVerifyScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && isError) {
+  if (isError) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center px-6">
         <Card className="w-full max-w-md items-center py-6">
@@ -73,7 +61,7 @@ export default function ResidentVerifyScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && booking?.status === 'COMPLETED') {
+  if (booking?.status === 'COMPLETED') {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center px-6">
         <Card className="w-full max-w-md items-center py-6">
@@ -100,7 +88,7 @@ export default function ResidentVerifyScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && booking && booking.status !== 'SCHEDULED' && booking.status !== 'IN_PROGRESS') {
+  if (booking && booking.status !== 'SCHEDULED' && booking.status !== 'IN_PROGRESS') {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center px-6">
         <Card className="w-full max-w-md items-center py-6">
@@ -121,7 +109,7 @@ export default function ResidentVerifyScreen() {
     );
   }
 
-  const displayedOtp = IS_MOCK_MODE ? otpState?.otp || '428190' : otpState?.otp;
+  const displayedOtp = otpState?.otp;
 
   return (
     <SafeAreaView className="flex-1 bg-brand">
@@ -194,17 +182,15 @@ export default function ResidentVerifyScreen() {
             isLoading={generateOtpMutation.isPending}
             onPress={handleGenerateOtp}
           />
-          {!IS_MOCK_MODE && (
-            <TouchableOpacity
-              onPress={() => void refetch()}
-              className="flex-row items-center justify-center py-3"
-            >
-              <RefreshCw size={16} color="#FFFFFF" className="mr-2" />
-              <Text variant="subtext" className="text-white font-semibold">
-                Refresh Booking Status
-              </Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={() => void refetch()}
+            className="flex-row items-center justify-center py-3"
+          >
+            <RefreshCw size={16} color="#FFFFFF" className="mr-2" />
+            <Text variant="subtext" className="text-white font-semibold">
+              Refresh Booking Status
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>

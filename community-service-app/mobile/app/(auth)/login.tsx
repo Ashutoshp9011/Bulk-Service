@@ -6,8 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../../stores/auth';
-import { MOCK_USERS } from '../../services/mock/data';
-import { getGoogleClientId, IS_MOCK_MODE } from '../../services/config';
+import { getGoogleClientId } from '../../services/config';
 import { authApi } from '../../services/api/endpoints';
 import { getErrorMessage } from '../../services/api/client';
 import type { ApiUserRole } from '../../services/api/types';
@@ -31,7 +30,7 @@ function extractIdTokenFromUrl(url: string): string | null {
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signIn, signInWithSession } = useAuthStore();
+  const { signInWithSession } = useAuthStore();
   const [selectedRole, setSelectedRole] = useState<ApiUserRole>('resident');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -52,7 +51,7 @@ export default function LoginScreen() {
   }, [router, signInWithSession]);
 
   useEffect(() => {
-    if (IS_MOCK_MODE || Platform.OS !== 'web' || typeof window === 'undefined') {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
       return;
     }
     const idToken = extractIdTokenFromUrl(window.location.href);
@@ -74,17 +73,6 @@ export default function LoginScreen() {
 
   const handleGoogleLogin = async () => {
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      await signIn('mock_token', {
-        id: 'mock-initial',
-        email: 'test@example.com',
-        name: 'Test User',
-        role: null,
-      });
-      router.replace('/(auth)/role-selection');
-      return;
-    }
 
     const clientId = getGoogleClientId();
     if (!clientId || clientId.startsWith('your_google_')) {
@@ -132,15 +120,6 @@ export default function LoginScreen() {
     }
   };
 
-  const handleMockLoginAs = async (type: 'resident' | 'coordinator' | 'vendor') => {
-    await signIn('mock_token', MOCK_USERS[type]);
-    if (type === 'vendor') {
-      router.replace('/(vendor)/opportunities');
-    } else {
-      router.replace('/(tabs)/home');
-    }
-  };
-
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView
@@ -171,32 +150,30 @@ export default function LoginScreen() {
         </View>
 
         <View className="w-full">
-          {!IS_MOCK_MODE && (
-            <View className="flex-row bg-[#E9E9E6] rounded-xl p-1 mb-4">
-              {(['resident', 'vendor'] as const).map((role) => (
-                <TouchableOpacity
-                  key={role}
-                  activeOpacity={0.8}
-                  disabled={isSubmitting}
-                  onPress={() => setSelectedRole(role)}
-                  className={`flex-1 py-2.5 items-center rounded-lg ${
-                    selectedRole === role ? 'bg-surface shadow-sm' : ''
-                  }`}
+          <View className="flex-row bg-[#E9E9E6] rounded-xl p-1 mb-4">
+            {(['resident', 'vendor'] as const).map((role) => (
+              <TouchableOpacity
+                key={role}
+                activeOpacity={0.8}
+                disabled={isSubmitting}
+                onPress={() => setSelectedRole(role)}
+                className={`flex-1 py-2.5 items-center rounded-lg ${
+                  selectedRole === role ? 'bg-surface shadow-sm' : ''
+                }`}
+              >
+                <Text
+                  variant="subtext"
+                  className={
+                    selectedRole === role
+                      ? 'font-semibold text-primaryText'
+                      : 'font-medium text-secondaryText'
+                  }
                 >
-                  <Text
-                    variant="subtext"
-                    className={
-                      selectedRole === role
-                        ? 'font-semibold text-primaryText'
-                        : 'font-medium text-secondaryText'
-                    }
-                  >
-                    {role === 'resident' ? 'Resident' : 'Service Provider'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
+                  {role === 'resident' ? 'Resident' : 'Service Provider'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
           {errorMessage && (
             <View className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
@@ -213,36 +190,9 @@ export default function LoginScreen() {
             className="mb-6"
           />
 
-          {IS_MOCK_MODE && (
-            <View className="mt-8 border-t border-border pt-6">
-              <Text variant="subtext" className="text-center mb-4 text-warning">
-                Mock Mode Development Login
-              </Text>
-              <Button
-                title="Login as Resident"
-                variant="secondary"
-                onPress={() => handleMockLoginAs('resident')}
-                className="mb-3"
-              />
-              <Button
-                title="Login as Coordinator"
-                variant="secondary"
-                onPress={() => handleMockLoginAs('coordinator')}
-                className="mb-3"
-              />
-              <Button
-                title="Login as Vendor"
-                variant="secondary"
-                onPress={() => handleMockLoginAs('vendor')}
-              />
-            </View>
-          )}
-
-          {!IS_MOCK_MODE && (
-            <Text variant="caption" className="text-center text-secondaryText">
-              By continuing, you agree to the Terms and Privacy Policy.
-            </Text>
-          )}
+          <Text variant="caption" className="text-center text-secondaryText">
+            By continuing, you agree to the Terms and Privacy Policy.
+          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>

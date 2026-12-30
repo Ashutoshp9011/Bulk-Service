@@ -5,7 +5,6 @@ import { Card } from '../../../../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useState } from 'react';
-import { IS_MOCK_MODE } from '../../../../../../services/config';
 import { useBatchQuotesQuery, useReviseQuoteMutation } from '../../../../../../services/api/hooks';
 import { getErrorMessage } from '../../../../../../services/api/client';
 
@@ -42,11 +41,6 @@ export default function RequestRevisionScreen() {
 
   const handleSendRequest = async () => {
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      router.back();
-      return;
-    }
-
     const quoteId = targetQuote?._id || quoteOrVendorId;
     const combined = [selectedReasons.join(', '), message.trim()]
       .filter(Boolean)

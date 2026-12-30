@@ -5,7 +5,6 @@ import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { useRouter } from 'expo-router';
 import { MapPin, CalendarDays } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../services/config';
 import { useAuthStore } from '../../stores/auth';
 import { useBatchesQuery, useSocietiesQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
@@ -17,42 +16,23 @@ export default function VendorJobsScreen() {
   const { data: societies } = useSocietiesQuery();
   const societyMap = new Map((societies ?? []).map((s) => [s._id, s.name]));
 
-  const jobs = IS_MOCK_MODE
-    ? [
-        {
-          id: 'job-1',
-          service: 'AC Service',
-          society: 'Green Valley Residency',
-          units: '27 Units',
-          status: 'Started',
-          date: 'Today, 22 Sep',
-        },
-        {
-          id: 'job-2',
-          service: 'Pest Control',
-          society: 'Purva Riviera',
-          units: '14 Units',
-          status: 'Scheduled',
-          date: 'Thu, 26 Sep',
-        },
-      ]
-    : (remoteBatches ?? [])
-        .filter((b) => b.selected_vendor_id && b.selected_vendor_id === user?.id)
-        .map((b) => ({
-          id: b._id,
-          service: b.service_name,
-          society: societyMap.get(b.society_id) || 'Community Society',
-          units: `${b.total_units} Units`,
-          status:
-            b.status === 'COMPLETED'
-              ? 'Completed'
-              : b.status === 'IN_PROGRESS'
-              ? 'In Progress'
-              : b.status === 'SCHEDULING'
-              ? 'Scheduling'
-              : 'Awarded',
-          date: b.service_window,
-        }));
+  const jobs = (remoteBatches ?? [])
+    .filter((b) => b.selected_vendor_id && b.selected_vendor_id === user?.id)
+    .map((b) => ({
+      id: b._id,
+      service: b.service_name,
+      society: societyMap.get(b.society_id) || 'Community Society',
+      units: `${b.total_units} Units`,
+      status:
+        b.status === 'COMPLETED'
+          ? 'Completed'
+          : b.status === 'IN_PROGRESS'
+          ? 'In Progress'
+          : b.status === 'SCHEDULING'
+          ? 'Scheduling'
+          : 'Awarded',
+      date: b.service_window,
+    }));
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
@@ -62,11 +42,11 @@ export default function VendorJobsScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4 w-full max-w-[960px] self-center">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -79,10 +59,8 @@ export default function VendorJobsScreen() {
         <FlatList
           data={jobs}
           keyExtractor={(item) => item.id}
-          refreshing={!IS_MOCK_MODE && isLoading}
-          onRefresh={() => {
-            if (!IS_MOCK_MODE) void refetch();
-          }}
+          refreshing={isLoading}
+          onRefresh={() => void refetch()}
           contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' }}
           renderItem={({ item }) => (
             <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/job/${item.id}`)}>

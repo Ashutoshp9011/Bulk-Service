@@ -4,7 +4,6 @@ import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Users, Zap, CalendarClock } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useBatchDetailQuery, useSocietyDetailQuery } from '../../../services/api/hooks';
 import { getErrorMessage } from '../../../services/api/client';
 import { formatDateTimeLabel } from '../../../utils/format';
@@ -23,17 +22,7 @@ export default function OpportunityDetailScreen() {
   } = useBatchDetailQuery(batchId);
   const { data: society } = useSocietyDetailQuery(remoteBatch?.society_id);
 
-  const opportunity = IS_MOCK_MODE
-    ? {
-        serviceName: 'AC Service',
-        societyName: 'Green Valley Residency',
-        totalUnits: 27,
-        homes: 18,
-        expectedRateRange: '₹450–₹520 / AC',
-        serviceWindow: '22–24 Sep',
-        deadline: '20 Sep · 8:00 PM',
-      }
-    : remoteBatch
+  const opportunity = remoteBatch
     ? {
         serviceName: remoteBatch.service_name,
         societyName: society?.name || 'Community Society',
@@ -57,11 +46,11 @@ export default function OpportunityDetailScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">

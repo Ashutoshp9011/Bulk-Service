@@ -4,7 +4,6 @@ import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, Minus, Plus } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useBatchDetailQuery, useJoinBatchMutation } from '../../../services/api/hooks';
 import { getErrorMessage } from '../../../services/api/client';
 
@@ -54,11 +53,6 @@ export default function JoinBatchScreen() {
   const handleJoin = async () => {
     if (totalUnits === 0) return;
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      router.replace({ pathname: '/(resident)/join/success', params: { batchId } });
-      return;
-    }
 
     const detailParts = [
       splitAc > 0 ? `${splitAc} Split AC` : null,

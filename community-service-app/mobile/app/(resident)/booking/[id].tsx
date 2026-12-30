@@ -4,7 +4,6 @@ import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CheckCircle2, Circle, TrendingDown } from 'lucide-react-native';
 import { Button } from '../../../components/ui/Button';
-import { IS_MOCK_MODE } from '../../../services/config';
 import {
   useBatchSlotsQuery,
   useBookingDetailQuery,
@@ -33,18 +32,7 @@ export default function ResidentBookingScreen() {
 
   const matchedSlot = slots?.find((s) => s._id === remoteBooking?.slot_id);
 
-  const booking = IS_MOCK_MODE
-    ? {
-        serviceName: 'AC Service',
-        date: '23 Sep',
-        time: '09:00 – 12:00',
-        vendorName: 'CoolCare Services',
-        details: '2 units',
-        priceInr: 900,
-        status: 'SCHEDULED' as const,
-        hasRating: false,
-      }
-    : remoteBooking
+  const booking = remoteBooking
     ? {
         serviceName: remoteBooking.service_name,
         date: matchedSlot
@@ -116,11 +104,11 @@ export default function ResidentBookingScreen() {
         <Text variant="h3" weight="semibold">Booking Details</Text>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="flex-1 items-center justify-center px-6">
           <Card className="w-full max-w-md items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -171,7 +159,7 @@ export default function ResidentBookingScreen() {
               </View>
             </Card>
 
-            {isCompletedDone && !IS_MOCK_MODE && bookingSavings && (
+            {isCompletedDone && bookingSavings && (
               <Card className="mb-6 bg-positive/5 border-positive/30">
                 <View className="flex-row items-center mb-1">
                   <TrendingDown size={18} color="#35765A" className="mr-2" />

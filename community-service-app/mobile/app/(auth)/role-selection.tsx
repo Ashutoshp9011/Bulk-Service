@@ -6,12 +6,11 @@ import { useAuthStore, UserRole } from '../../stores/auth';
 import { useState } from 'react';
 import { cn } from '../../utils/cn';
 import { Users, BriefcaseBusiness } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../services/config';
 import { getErrorMessage } from '../../services/api/client';
 
 export default function RoleSelectionScreen() {
   const router = useRouter();
-  const { updateUser, selectRole } = useAuthStore();
+  const { selectRole } = useAuthStore();
   const [selectedRole, setSelectedRole] = useState<UserRole>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -19,14 +18,6 @@ export default function RoleSelectionScreen() {
   const handleContinue = async () => {
     if (!selectedRole) return;
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      updateUser({ role: selectedRole, roleSelected: true });
-      router.replace(
-        selectedRole === 'resident' ? '/(auth)/find-society' : '/(auth)/vendor-setup'
-      );
-      return;
-    }
 
     setIsSubmitting(true);
     try {

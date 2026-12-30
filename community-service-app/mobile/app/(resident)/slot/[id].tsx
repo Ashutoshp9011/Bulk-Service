@@ -5,7 +5,6 @@ import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, Calendar, Clock } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import {
   useBatchDetailQuery,
   useBatchSlotsQuery,
@@ -38,27 +37,16 @@ export default function ResidentSlotScreen() {
     (b) => (explicitBookingId && b._id === explicitBookingId) || b.batch_id === batchId
   );
 
-  const slots = IS_MOCK_MODE
-    ? [
-        { id: 's1', dateLabel: '22 September', time: '09:00 – 12:00', available: 2 },
-        { id: 's2', dateLabel: '22 September', time: '12:00 – 15:00', available: 0 },
-        { id: 's3', dateLabel: '22 September', time: '15:00 – 18:00', available: 4 },
-      ]
-    : (remoteSlots ?? []).map((slot) => ({
-        id: slot._id,
-        dateLabel: formatShortDate(slot.starts_at),
-        time: formatTimeWindow(slot.starts_at, slot.ends_at),
-        available: slot.available_capacity,
-      }));
+  const slots = (remoteSlots ?? []).map((slot) => ({
+    id: slot._id,
+    dateLabel: formatShortDate(slot.starts_at),
+    time: formatTimeWindow(slot.starts_at, slot.ends_at),
+    available: slot.available_capacity,
+  }));
 
   const handleConfirm = async () => {
     if (!selectedSlot) return;
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      router.push(`/(resident)/booking/${batchId}`);
-      return;
-    }
 
     if (!targetBooking) {
       setErrorMessage('Confirm your booking deal first before selecting a slot.');
@@ -76,7 +64,7 @@ export default function ResidentSlotScreen() {
     }
   };
 
-  const isLoading = !IS_MOCK_MODE && (slotsLoading || bookingsLoading);
+  const isLoading = slotsLoading || bookingsLoading;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -91,7 +79,7 @@ export default function ResidentSlotScreen() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && slotsError ? (
+      ) : slotsError ? (
         <View className="flex-1 items-center justify-center px-6">
           <Card className="w-full max-w-md items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">

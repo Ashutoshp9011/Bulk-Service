@@ -6,7 +6,6 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, Snowflake, Bug, Droplets, Wrench, Zap, CarFront } from 'lucide-react-native';
 import { cn } from '../../../utils/cn';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useServicesQuery } from '../../../services/api/hooks';
 import { useBatchDraftStore } from '../../../stores/batchDraft';
 import { getErrorMessage } from '../../../services/api/client';
@@ -20,15 +19,6 @@ const ICON_MAP: Record<string, typeof Snowflake> = {
   CarFront,
 };
 
-const MOCK_SERVICES = [
-  { id: '1', name: 'AC Service', icon: 'Snowflake', variants: ['Standard Service', 'Deep Cleaning'], refPaise: 71000 },
-  { id: '2', name: 'Pest Control', icon: 'Bug', variants: ['General Pest Control', 'Deep Treatment'], refPaise: 120000 },
-  { id: '3', name: 'Deep Cleaning', icon: 'Droplets', variants: ['Full Home', 'Kitchen & Bath'], refPaise: 250000 },
-  { id: '4', name: 'Plumbing', icon: 'Wrench', variants: ['Inspection & Repair', 'Fixture Replacement'], refPaise: 50000 },
-  { id: '5', name: 'Electrical', icon: 'Zap', variants: ['General Checkup', 'Switchboard Service'], refPaise: 45000 },
-  { id: '6', name: 'Car Service', icon: 'CarFront', variants: ['Exterior & Interior', 'Full Wash'], refPaise: 60000 },
-];
-
 export default function CreateBatchStep1() {
   const router = useRouter();
   const setServiceSelection = useBatchDraftStore((s) => s.setServiceSelection);
@@ -37,15 +27,13 @@ export default function CreateBatchStep1() {
 
   const { data: remoteServices, isLoading, isError, error, refetch } = useServicesQuery();
 
-  const serviceOptions = IS_MOCK_MODE
-    ? MOCK_SERVICES
-    : (remoteServices ?? []).map((t) => ({
-        id: t._id,
-        name: t.name,
-        icon: t.icon,
-        variants: t.variants.length > 0 ? t.variants.map((v) => v.name) : ['Standard Service'],
-        refPaise: t.reference_market_price_paise,
-      }));
+  const serviceOptions = (remoteServices ?? []).map((t) => ({
+    id: t._id,
+    name: t.name,
+    icon: t.icon,
+    variants: t.variants.length > 0 ? t.variants.map((v) => v.name) : ['Standard Service'],
+    refPaise: t.reference_market_price_paise,
+  }));
 
   const selectedOption = serviceOptions.find((s) => s.id === selectedId) ?? null;
   const resolvedVariant =
@@ -60,7 +48,7 @@ export default function CreateBatchStep1() {
     const highEstimate = Math.max(lowEstimate + 50, Math.round(typicalInr * 0.8));
 
     setServiceSelection({
-      serviceTemplateId: IS_MOCK_MODE ? null : selectedOption.id,
+      serviceTemplateId: selectedOption.id,
       serviceName: selectedOption.name,
       variantName: resolvedVariant,
       expectedRateRange: `₹${lowEstimate}–₹${highEstimate}`,
@@ -87,11 +75,11 @@ export default function CreateBatchStep1() {
       >
         <Text variant="h2" weight="bold" className="mb-6">Select a service</Text>
 
-        {!IS_MOCK_MODE && isLoading ? (
+        {isLoading ? (
           <View className="items-center mt-10">
             <ActivityIndicator size="large" color="#182B3A" />
           </View>
-        ) : !IS_MOCK_MODE && isError ? (
+        ) : isError ? (
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
               {getErrorMessage(error, 'Unable to load service templates.')}

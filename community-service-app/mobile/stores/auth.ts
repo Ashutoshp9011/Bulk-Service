@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { IS_MOCK_MODE } from '../services/config';
 import { configureApiAuth } from '../services/api/client';
 import { authApi, usersApi } from '../services/api/endpoints';
 import { queryClient } from '../services/api/queryClient';
@@ -104,11 +103,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
-      if (IS_MOCK_MODE && accessToken === 'mock_token') {
-        set({ isLoading: false });
-        return;
-      }
-
       set({ accessToken, refreshToken });
       const meDto = await authApi.getMe();
       const latestTokens = await tokenStorage.getTokens();
@@ -145,9 +139,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signIn: async (token: string, user: User, refreshToken: string | null = null) => {
-    if (!IS_MOCK_MODE || token !== 'mock_token') {
-      await tokenStorage.setTokens(token, refreshToken);
-    }
+    await tokenStorage.setTokens(token, refreshToken);
     queryClient.clear();
     set({
       user,
@@ -166,10 +158,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   refreshUser: async () => {
-    const { accessToken } = get();
-    if (IS_MOCK_MODE && accessToken === 'mock_token') {
-      return get().user;
-    }
     const dto = await usersApi.getMe();
     const mapped = mapUserDtoToUser(dto);
     set({ user: mapped, isAuthenticated: true });
@@ -179,7 +167,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     const currentRefresh =
       get().refreshToken || (await tokenStorage.getTokens()).refreshToken;
-    if (currentRefresh && !IS_MOCK_MODE) {
+    if (currentRefresh) {
       try {
         await authApi.logout(currentRefresh);
       } catch {

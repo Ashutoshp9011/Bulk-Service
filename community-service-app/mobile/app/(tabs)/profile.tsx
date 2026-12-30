@@ -4,13 +4,7 @@ import { Card } from '../../components/ui/Card';
 import { useAuthStore } from '../../stores/auth';
 import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { IS_MOCK_MODE } from '../../services/config';
-import { MOCK_SOCIETIES } from '../../services/mock/data';
-import {
-  useMySavingsQuery,
-  useMySocietyMembershipsQuery,
-  useSocietyDetailQuery,
-} from '../../services/api/hooks';
+import { useMySavingsQuery, useMySocietyMembershipsQuery, useSocietyDetailQuery } from '../../services/api/hooks';
 import { formatInrFromPaise } from '../../utils/format';
 import { showNotice } from '../../utils/alert';
 
@@ -24,9 +18,7 @@ export default function ProfileScreen() {
 
   const activeMembership = memberships?.[0];
 
-  const societyName = IS_MOCK_MODE
-    ? MOCK_SOCIETIES.find((s) => s.id === user?.societyId)?.name || 'Green Valley Residency'
-    : society?.name || (user?.societyId ? 'Joined Society' : 'No society joined');
+  const societyName = society?.name || (user?.societyId ? 'Joined Society' : 'No society joined');
 
   const residenceLabel = user?.residenceDetails
     ? [
@@ -87,7 +79,7 @@ export default function ProfileScreen() {
               <Text variant="body" className="text-secondaryText">{residenceLabel}</Text>
             </Card>
 
-            {!IS_MOCK_MODE && mySavings && (
+            {mySavings && (
               <Card className="mb-6">
                 <Text variant="subtext" className="text-secondaryText mb-1 uppercase tracking-wider font-semibold">
                   My Completed Savings

@@ -7,8 +7,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, Users, Receipt, CalendarClock } from 'lucide-react-native';
 import { useAuthStore } from '../../../stores/auth';
-import { IS_MOCK_MODE } from '../../../services/config';
-import { MOCK_BATCHES } from '../../../services/mock/data';
 import {
   useBatchDetailQuery,
   useBookingsQuery,
@@ -20,7 +18,6 @@ import {
 } from '../../../services/api/hooks';
 import { getErrorMessage } from '../../../services/api/client';
 import { formatDateTimeLabel } from '../../../utils/format';
-import { showNotice } from '../../../utils/alert';
 
 export default function BatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,27 +46,7 @@ export default function BatchDetailScreen() {
   const updateBatchMutation = useUpdateBatchMutation();
   const cancelMutation = useCancelBatchMutation();
 
-  const mockBatch = IS_MOCK_MODE
-    ? MOCK_BATCHES.find((b) => b.id === batchId) || MOCK_BATCHES[0]
-    : null;
-
-  const batch = mockBatch
-    ? {
-        serviceName: mockBatch.serviceName,
-        societyName: mockBatch.societyName,
-        statusLabel: mockBatch.status === 'COLLECTING' ? 'Collecting Demand' : 'Vendor Selected',
-        rawStatus: mockBatch.status,
-        joinedCount: mockBatch.joinedCount,
-        targetCount: mockBatch.targetCount,
-        expectedRateRange: `${mockBatch.expectedRateRange} / unit`,
-        typicalIndividualPrice: mockBatch.typicalIndividualPrice,
-        joinDeadline: mockBatch.joinDeadline,
-        serviceWindow: mockBatch.serviceWindow,
-        totalUnits: mockBatch.totalUnits,
-        vendorsInterested: 4,
-        isJoined: false,
-      }
-    : remoteBatch
+  const batch = remoteBatch
     ? {
         serviceName: remoteBatch.service_name,
         societyName: society?.name || 'Community Society',
@@ -119,10 +96,6 @@ export default function BatchDetailScreen() {
 
   const handleLeaveBatch = async () => {
     setActionError(null);
-    if (IS_MOCK_MODE) {
-      router.replace('/(tabs)/batches');
-      return;
-    }
     try {
       await leaveMutation.mutateAsync(batchId);
     } catch (err) {
@@ -132,7 +105,6 @@ export default function BatchDetailScreen() {
 
   const handleOpenBidding = async () => {
     setActionError(null);
-    if (IS_MOCK_MODE) return;
     try {
       await openBiddingMutation.mutateAsync(batchId);
     } catch (err) {
@@ -142,10 +114,6 @@ export default function BatchDetailScreen() {
 
   const handleCancelBatch = async () => {
     setActionError(null);
-    if (IS_MOCK_MODE) {
-      router.replace('/(tabs)/batches');
-      return;
-    }
     try {
       await cancelMutation.mutateAsync({ batchId });
     } catch (err) {
@@ -155,10 +123,6 @@ export default function BatchDetailScreen() {
 
   const handleToggleEditSchedule = () => {
     if (!batch) return;
-    if (IS_MOCK_MODE) {
-      showNotice('Join Deadline', `Current deadline: ${batch.joinDeadline}`);
-      return;
-    }
     setEditDeadline(remoteBatch?.join_deadline?.slice(0, 10) || '');
     setEditWindow(batch.serviceWindow);
     setIsEditingSchedule((prev) => !prev);
@@ -198,11 +162,11 @@ export default function BatchDetailScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="flex-1 px-4 justify-center items-center">
           <Card className="w-full max-w-md items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -289,7 +253,7 @@ export default function BatchDetailScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {isEditingSchedule && !IS_MOCK_MODE && (
+                {isEditingSchedule && (
                   <Card className="mt-3">
                     <Text variant="subtext" className="font-semibold mb-2">New Join Deadline (YYYY-MM-DD)</Text>
                     <TextInput
@@ -313,25 +277,23 @@ export default function BatchDetailScreen() {
                   </Card>
                 )}
 
-                {!IS_MOCK_MODE && (
-                  <View className="mt-4 space-y-2">
-                    {batch.rawStatus === 'COLLECTING' && (
-                      <Button
-                        title="Open Vendor Bidding"
-                        isLoading={openBiddingMutation.isPending}
-                        onPress={handleOpenBidding}
-                      />
-                    )}
-                    {batch.rawStatus !== 'COMPLETED' && batch.rawStatus !== 'CANCELLED' && (
-                      <Button
-                        title="Cancel Batch"
-                        variant="outline"
-                        isLoading={cancelMutation.isPending}
-                        onPress={handleCancelBatch}
-                      />
-                    )}
-                  </View>
-                )}
+                <View className="mt-4 space-y-2">
+                  {batch.rawStatus === 'COLLECTING' && (
+                    <Button
+                      title="Open Vendor Bidding"
+                      isLoading={openBiddingMutation.isPending}
+                      onPress={handleOpenBidding}
+                    />
+                  )}
+                  {batch.rawStatus !== 'COMPLETED' && batch.rawStatus !== 'CANCELLED' && (
+                    <Button
+                      title="Cancel Batch"
+                      variant="outline"
+                      isLoading={cancelMutation.isPending}
+                      onPress={handleCancelBatch}
+                    />
+                  )}
+                </View>
               </View>
             )}
 

@@ -3,8 +3,7 @@ import { Text } from '../../components/ui/Text';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { useRouter } from 'expo-router';
-import { CheckCircle2, Clock, MapPin } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../services/config';
+import { CheckCircle2, Clock } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth';
 import { useBatchesQuery, useBookingsQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
@@ -71,36 +70,9 @@ export default function ActivityScreen() {
       ),
   }));
 
-  const notifications = IS_MOCK_MODE
-    ? [
-        {
-          id: '1',
-          route: null,
-          title: 'Vendor selected',
-          message: 'CoolCare will service the AC batch.',
-          time: '10 min ago',
-          icon: <CheckCircle2 size={24} color="#35765A" />,
-        },
-        {
-          id: '2',
-          route: null,
-          title: 'Select your slot',
-          message: 'Service scheduling is available for AC Service.',
-          time: '1 hour ago',
-          icon: <Clock size={24} color="#182B3A" />,
-        },
-        {
-          id: '3',
-          route: null,
-          title: 'Target reached',
-          message: '20 homes have joined the AC Service batch!',
-          time: 'Yesterday',
-          icon: <MapPin size={24} color="#182B3A" />,
-        },
-      ]
-    : [...bookingNotifications, ...batchNotifications];
+  const notifications = [...bookingNotifications, ...batchNotifications];
 
-  const isLoading = !IS_MOCK_MODE && (batchesLoading || bookingsLoading);
+  const isLoading = batchesLoading || bookingsLoading;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -118,7 +90,7 @@ export default function ActivityScreen() {
           <View className="items-center mt-12">
             <ActivityIndicator size="large" color="#182B3A" />
           </View>
-        ) : !IS_MOCK_MODE && batchesError ? (
+        ) : batchesError ? (
           <Card className="mt-4 items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
               {getErrorMessage(batchesErrObj, 'Unable to load society activity.')}

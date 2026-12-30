@@ -5,7 +5,6 @@ import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { CheckCircle2, ShieldCheck } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import {
   useBatchDetailQuery,
   useBatchQuotesQuery,
@@ -42,34 +41,22 @@ export default function ResidentFinalDealScreen() {
   );
   const existingBooking = bookings?.find((b) => b.batch_id === batchId);
 
-  const deal = IS_MOCK_MODE
-    ? {
-        serviceName: 'AC Service',
-        vendorName: 'CoolCare Services',
-        pricePerUnit: 450,
-        warranty: '30-day warranty',
-        userUnits: 2,
-      }
-    : batch && acceptedQuote
-    ? {
-        serviceName: batch.service_name,
-        vendorName: existingBooking?.vendor_business_name || `Vendor ${acceptedQuote.vendor_id.slice(-6)}`,
-        pricePerUnit: acceptedQuote.price_per_unit,
-        warranty: `${acceptedQuote.warranty_days}-day warranty`,
-        userUnits: existingBooking?.unit_count ?? 1,
-      }
-    : null;
+  const deal =
+    batch && acceptedQuote
+      ? {
+          serviceName: batch.service_name,
+          vendorName: existingBooking?.vendor_business_name || `Vendor ${acceptedQuote.vendor_id.slice(-6)}`,
+          pricePerUnit: acceptedQuote.price_per_unit,
+          warranty: `${acceptedQuote.warranty_days}-day warranty`,
+          userUnits: existingBooking?.unit_count ?? 1,
+        }
+      : null;
 
-  const isLoading = !IS_MOCK_MODE && (batchLoading || quotesLoading || bookingsLoading);
-  const hasError = !IS_MOCK_MODE && (batchError || quotesError);
+  const isLoading = batchLoading || quotesLoading || bookingsLoading;
+  const hasError = batchError || quotesError;
 
   const handleConfirmDeal = async () => {
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      router.push(`/(resident)/slot/${batchId}`);
-      return;
-    }
-
     if (existingBooking) {
       if (existingBooking.status === 'CONFIRMED') {
         router.push(`/(resident)/slot/${batchId}?bookingId=${existingBooking._id}`);
@@ -172,7 +159,7 @@ export default function ResidentFinalDealScreen() {
 
           <View className="p-4 bg-surface border-t border-border">
             <View className="w-full max-w-[880px] self-center">
-              {!IS_MOCK_MODE && batch && !batch.is_joined && !existingBooking ? (
+              {batch && !batch.is_joined && !existingBooking ? (
                 <Text variant="subtext" className="text-secondaryText text-center mb-3">
                   Only batch participants can confirm a service booking for this deal.
                 </Text>

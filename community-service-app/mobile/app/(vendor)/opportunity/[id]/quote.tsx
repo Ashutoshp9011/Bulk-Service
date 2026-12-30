@@ -4,7 +4,6 @@ import { Button } from '../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useState } from 'react';
-import { IS_MOCK_MODE } from '../../../../services/config';
 import {
   useBatchDetailQuery,
   useBatchQuotesQuery,
@@ -41,11 +40,6 @@ export default function SubmitQuoteScreen() {
 
   const handleSubmit = async () => {
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      router.replace('/(vendor)/opportunities');
-      return;
-    }
 
     const parsedPrice = Number.parseFloat(price);
     const parsedTeam = Number.parseInt(teamSize, 10);

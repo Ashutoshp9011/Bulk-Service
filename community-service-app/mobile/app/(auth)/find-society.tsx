@@ -11,8 +11,6 @@ import { Button } from '../../components/ui/Button';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Search, Building2, ChevronRight } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../services/config';
-import { MOCK_SOCIETIES } from '../../services/mock/data';
 import { useSocietySearchQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
 
@@ -35,18 +33,12 @@ export default function FindSocietyScreen() {
     refetch,
   } = useSocietySearchQuery(searchQuery);
 
-  const societies: SocietyListItem[] = IS_MOCK_MODE
-    ? MOCK_SOCIETIES.filter(
-        (s) =>
-          s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          s.area.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : (remoteSocieties ?? []).map((s) => ({
-        id: s._id,
-        name: s.name,
-        area: [s.area, s.city].filter(Boolean).join(', '),
-        pincode: s.pincode || s.pin_code || '',
-      }));
+  const societies: SocietyListItem[] = (remoteSocieties ?? []).map((s) => ({
+    id: s._id,
+    name: s.name,
+    area: [s.area, s.city].filter(Boolean).join(', '),
+    pincode: s.pincode || s.pin_code || '',
+  }));
 
   const handleSelectSociety = (item: SocietyListItem) => {
     router.push({
@@ -73,11 +65,11 @@ export default function FindSocietyScreen() {
           />
         </View>
 
-        {!IS_MOCK_MODE && isLoading ? (
+        {isLoading ? (
           <View className="items-center mt-12">
             <ActivityIndicator size="large" color="#182B3A" />
           </View>
-        ) : !IS_MOCK_MODE && isError ? (
+        ) : isError ? (
           <View className="items-center mt-12 bg-surface p-6 rounded-2xl border border-border">
             <Text variant="body" className="text-error text-center mb-4">
               {getErrorMessage(error, 'Unable to load societies.')}

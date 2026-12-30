@@ -7,8 +7,6 @@ import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
 import { Plus } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../services/config';
-import { MOCK_BATCHES } from '../../services/mock/data';
 import { useBatchesQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
 import { formatDateTimeLabel } from '../../utils/format';
@@ -27,44 +25,35 @@ export default function BatchesScreen() {
     refetch,
   } = useBatchesQuery(user?.societyId);
 
-  const batches = IS_MOCK_MODE
-    ? MOCK_BATCHES.map((b) => ({
-        id: b.id,
-        service: b.serviceName,
-        status: b.status === 'COLLECTING' ? 'Collecting demand' : 'Vendor selected',
-        count: `${b.joinedCount} / ${b.targetCount} homes`,
-        date: b.status === 'COLLECTING' ? `Closes ${b.joinDeadline}` : `Service on ${b.serviceWindow}`,
-        tab: b.status === 'COLLECTING' ? 'Active' : 'Upcoming',
-      }))
-    : (remoteBatches ?? []).map((b) => {
-        const isCollecting = b.status === 'COLLECTING' || b.status === 'BIDDING';
-        const isCompleted = b.status === 'COMPLETED';
-        const statusLabel =
-          b.status === 'COLLECTING'
-            ? 'Collecting demand'
-            : b.status === 'BIDDING'
-            ? 'Bidding open'
-            : b.status === 'VENDOR_SELECTED'
-            ? 'Vendor selected'
-            : b.status === 'SCHEDULING'
-            ? 'Scheduling'
-            : b.status === 'IN_PROGRESS'
-            ? 'In progress'
-            : b.status === 'COMPLETED'
-            ? 'Completed'
-            : 'Cancelled';
+  const batches = (remoteBatches ?? []).map((b) => {
+    const isCollecting = b.status === 'COLLECTING' || b.status === 'BIDDING';
+    const isCompleted = b.status === 'COMPLETED';
+    const statusLabel =
+      b.status === 'COLLECTING'
+        ? 'Collecting demand'
+        : b.status === 'BIDDING'
+        ? 'Bidding open'
+        : b.status === 'VENDOR_SELECTED'
+        ? 'Vendor selected'
+        : b.status === 'SCHEDULING'
+        ? 'Scheduling'
+        : b.status === 'IN_PROGRESS'
+        ? 'In progress'
+        : b.status === 'COMPLETED'
+        ? 'Completed'
+        : 'Cancelled';
 
-        return {
-          id: b._id,
-          service: b.service_name,
-          status: statusLabel,
-          count: `${b.joined_count} / ${b.target_count} homes`,
-          date: isCollecting
-            ? `Closes ${formatDateTimeLabel(b.join_deadline)}`
-            : `Service window ${b.service_window}`,
-          tab: isCompleted ? 'Completed' : isCollecting ? 'Active' : 'Upcoming',
-        };
-      });
+    return {
+      id: b._id,
+      service: b.service_name,
+      status: statusLabel,
+      count: `${b.joined_count} / ${b.target_count} homes`,
+      date: isCollecting
+        ? `Closes ${formatDateTimeLabel(b.join_deadline)}`
+        : `Service window ${b.service_window}`,
+      tab: isCompleted ? 'Completed' : isCollecting ? 'Active' : 'Upcoming',
+    };
+  });
 
   const filteredBatches = batches.filter((b) => b.tab === activeTab);
 
@@ -89,11 +78,11 @@ export default function BatchesScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="px-4 w-full max-w-[960px] self-center">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -106,10 +95,8 @@ export default function BatchesScreen() {
         <FlatList
           data={filteredBatches}
           keyExtractor={(item) => item.id}
-          refreshing={!IS_MOCK_MODE && isLoading}
-          onRefresh={() => {
-            if (!IS_MOCK_MODE) void refetch();
-          }}
+          refreshing={isLoading}
+          onRefresh={() => void refetch()}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingBottom: 100,

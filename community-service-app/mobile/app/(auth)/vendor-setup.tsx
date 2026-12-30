@@ -4,13 +4,12 @@ import { Button } from '../../components/ui/Button';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
-import { IS_MOCK_MODE } from '../../services/config';
 import { useUpdateProfileMutation } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
 
 export default function VendorSetupScreen() {
   const router = useRouter();
-  const { user, updateUser } = useAuthStore();
+  const { user } = useAuthStore();
   const [businessName, setBusinessName] = useState(user?.businessName || user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [city, setCity] = useState(user?.city || '');
@@ -36,18 +35,6 @@ export default function VendorSetupScreen() {
     }
 
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      updateUser({
-        name: trimmedName,
-        businessName: trimmedName,
-        phone: trimmedPhone,
-        city: trimmedCity,
-        teamSize: parsedTeamSize ?? null,
-      });
-      router.replace('/(auth)/verification-pending');
-      return;
-    }
-
     try {
       const updated = await updateProfileMutation.mutateAsync({
         name: trimmedName,

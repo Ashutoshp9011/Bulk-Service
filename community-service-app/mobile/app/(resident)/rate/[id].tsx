@@ -5,7 +5,6 @@ import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft, Star, CheckCircle } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import {
   useBookingDetailQuery,
   useBookingRatingQuery,
@@ -48,11 +47,6 @@ export default function ResidentRateScreen() {
   const handleSubmit = async () => {
     if (rating < 1) return;
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      router.replace('/(tabs)/home');
-      return;
-    }
-
     try {
       await submitRatingMutation.mutateAsync({
         bookingId,
@@ -68,7 +62,7 @@ export default function ResidentRateScreen() {
     }
   };
 
-  const isLoading = !IS_MOCK_MODE && (bookingLoading || (booking?.has_rating && ratingLoading));
+  const isLoading = bookingLoading || (booking?.has_rating && ratingLoading);
 
   if (isLoading) {
     return (
@@ -78,7 +72,7 @@ export default function ResidentRateScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && bookingError) {
+  if (bookingError) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center px-6">
         <Card className="w-full max-w-md items-center py-6">
@@ -92,7 +86,7 @@ export default function ResidentRateScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && booking && booking.status !== 'COMPLETED') {
+  if (booking && booking.status !== 'COMPLETED') {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center px-6">
         <Card className="w-full max-w-md items-center py-6">
@@ -108,7 +102,7 @@ export default function ResidentRateScreen() {
     );
   }
 
-  if (!IS_MOCK_MODE && existingRating) {
+  if (existingRating) {
     return (
       <SafeAreaView className="flex-1 bg-background">
         <View className="flex-row items-center px-4 py-4 border-b border-border bg-surface">
@@ -153,9 +147,8 @@ export default function ResidentRateScreen() {
     );
   }
 
-  const vendorLabel = IS_MOCK_MODE
-    ? 'CoolCare Services'
-    : booking?.vendor_business_name || `Vendor ${booking?.vendor_id.slice(-6) || ''}`;
+  const vendorLabel =
+    booking?.vendor_business_name || `Vendor ${booking?.vendor_id.slice(-6) || ''}`;
 
   return (
     <SafeAreaView className="flex-1 bg-background">

@@ -5,7 +5,6 @@ import { Card } from '../../../components/ui/Card';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useAuthStore } from '../../../stores/auth';
 import { useBatchDraftStore } from '../../../stores/batchDraft';
 import { useCreateBatchMutation } from '../../../services/api/hooks';
@@ -21,12 +20,6 @@ export default function CreateBatchStep3() {
 
   const handlePublish = async () => {
     setErrorMessage(null);
-
-    if (IS_MOCK_MODE) {
-      draft.reset();
-      router.replace('/(tabs)/batches');
-      return;
-    }
 
     if (!user?.societyId) {
       setErrorMessage('You must belong to a society before creating a batch.');

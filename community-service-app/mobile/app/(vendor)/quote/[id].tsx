@@ -5,7 +5,6 @@ import { Button } from '../../../components/ui/Button';
 import { StatusPill } from '../../../components/ui/StatusPill';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, MessageSquare, AlertCircle } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useSocietiesQuery, useVendorQuotesQuery } from '../../../services/api/hooks';
 
 export default function QuoteStatusScreen() {
@@ -19,20 +18,7 @@ export default function QuoteStatusScreen() {
 
   const matched = items?.find((x) => x.quote._id === quoteId);
 
-  const quote = IS_MOCK_MODE
-    ? {
-        batchId: 'batch-ac-1',
-        service: 'AC Service',
-        society: 'Green Valley Residency',
-        status: 'Revision Requested',
-        price: 450,
-        teamSize: 4,
-        completion: '2 days',
-        warranty: '15 days',
-        revisionMessage:
-          'Could you lower the price slightly since we reached 27 units? Also looking for 30-day warranty.',
-      }
-    : matched
+  const quote = matched
     ? {
         batchId: matched.batch?._id || matched.quote.batch_id,
         service: matched.batch?.service_name || 'Service Batch',
@@ -67,7 +53,7 @@ export default function QuoteStatusScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
