@@ -2,7 +2,7 @@ import { View, SafeAreaView, ScrollView, TouchableOpacity, Platform } from 'reac
 import { Text } from '../../components/ui/Text';
 import { Button } from '../../components/ui/Button';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { useAuthStore } from '../../stores/auth';
@@ -36,7 +36,7 @@ export default function LoginScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const exchangeGoogleIdToken = async (idToken: string, role: ApiUserRole) => {
+  const exchangeGoogleIdToken = useCallback(async (idToken: string, role: ApiUserRole) => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
@@ -49,18 +49,28 @@ export default function LoginScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }, [router, signInWithSession]);
 
   useEffect(() => {
     if (IS_MOCK_MODE || Platform.OS !== 'web' || typeof window === 'undefined') {
       return;
     }
     const idToken = extractIdTokenFromUrl(window.location.href);
-    if (idToken) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-      void exchangeGoogleIdToken(idToken, selectedRole);
+    if (!idToken) {
+      return;
     }
-  }, []);
+    window.history.replaceState({}, document.title, window.location.pathname);
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await exchangeGoogleIdToken(idToken, 'resident');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [exchangeGoogleIdToken]);
 
   const handleGoogleLogin = async () => {
     setErrorMessage(null);

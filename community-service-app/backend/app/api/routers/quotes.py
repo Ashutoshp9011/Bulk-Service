@@ -204,7 +204,12 @@ async def get_quotes_for_batch(
 
     if (
         batch.get("status")
-        in (BatchStatus.VENDOR_SELECTED.value, BatchStatus.COMPLETED.value)
+        in (
+            BatchStatus.VENDOR_SELECTED.value,
+            BatchStatus.SCHEDULING.value,
+            BatchStatus.IN_PROGRESS.value,
+            BatchStatus.COMPLETED.value,
+        )
         and batch.get("selected_quote_id")
     ):
         selected_quote = await quote_repo.get_by_id(str(batch["selected_quote_id"]))

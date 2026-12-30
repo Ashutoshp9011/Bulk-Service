@@ -8,6 +8,35 @@ import { IS_MOCK_MODE } from '../../../services/config';
 import { useBatchDetailQuery, useJoinBatchMutation } from '../../../services/api/hooks';
 import { getErrorMessage } from '../../../services/api/client';
 
+interface UnitCounterProps {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+}
+
+function UnitCounter({ label, value, onChange }: UnitCounterProps) {
+  return (
+    <View className="flex-row items-center justify-between bg-surface border border-border p-4 rounded-xl mb-3">
+      <Text variant="body" weight="medium">{label}</Text>
+      <View className="flex-row items-center">
+        <TouchableOpacity
+          onPress={() => onChange(Math.max(0, value - 1))}
+          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
+        >
+          <Minus size={20} color="#121212" />
+        </TouchableOpacity>
+        <Text variant="h3" weight="semibold" className="w-10 text-center">{value}</Text>
+        <TouchableOpacity
+          onPress={() => onChange(value + 1)}
+          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
+        >
+          <Plus size={20} color="#121212" />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 export default function JoinBatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const batchId = typeof id === 'string' ? id : '';
@@ -50,27 +79,6 @@ export default function JoinBatchScreen() {
     }
   };
 
-  const Counter = ({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) => (
-    <View className="flex-row items-center justify-between bg-surface border border-border p-4 rounded-xl mb-3">
-      <Text variant="body" weight="medium">{label}</Text>
-      <View className="flex-row items-center">
-        <TouchableOpacity
-          onPress={() => onChange(Math.max(0, value - 1))}
-          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
-        >
-          <Minus size={20} color="#121212" />
-        </TouchableOpacity>
-        <Text variant="h3" weight="semibold" className="w-10 text-center">{value}</Text>
-        <TouchableOpacity
-          onPress={() => onChange(value + 1)}
-          className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
-        >
-          <Plus size={20} color="#121212" />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
   return (
     <SafeAreaView className="flex-1 bg-background">
       <View className="flex-row items-center px-4 py-4 border-b border-border bg-surface">
@@ -90,8 +98,8 @@ export default function JoinBatchScreen() {
           Specify the number of units you need serviced.
         </Text>
 
-        <Counter label="Split AC / Primary Unit" value={splitAc} onChange={setSplitAc} />
-        <Counter label="Window AC / Additional Unit" value={windowAc} onChange={setWindowAc} />
+        <UnitCounter label="Split AC / Primary Unit" value={splitAc} onChange={setSplitAc} />
+        <UnitCounter label="Window AC / Additional Unit" value={windowAc} onChange={setWindowAc} />
 
         <View className="flex-row justify-between items-center mt-6 p-4 bg-brand/5 rounded-xl">
           <Text variant="body" weight="semibold">Total units:</Text>

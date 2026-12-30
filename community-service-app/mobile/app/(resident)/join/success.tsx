@@ -44,7 +44,7 @@ export default function JoinSuccessScreen() {
         <CircleCheck size={64} color="#35765A" className="mb-6" />
 
         <Text variant="h2" weight="bold" className="text-center mb-4">
-          You're in
+          You&apos;re in
         </Text>
 
         <Text variant="body" className="text-center text-secondaryText mb-8">

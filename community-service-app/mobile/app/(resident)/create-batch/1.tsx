@@ -3,7 +3,7 @@ import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Snowflake, Bug, Droplets, Wrench, Zap, CarFront } from 'lucide-react-native';
 import { cn } from '../../../utils/cn';
 import { IS_MOCK_MODE } from '../../../services/config';
@@ -48,12 +48,10 @@ export default function CreateBatchStep1() {
       }));
 
   const selectedOption = serviceOptions.find((s) => s.id === selectedId) ?? null;
-
-  useEffect(() => {
-    if (selectedOption && !selectedOption.variants.includes(selectedVariant)) {
-      setSelectedVariant(selectedOption.variants[0] || 'Standard Service');
-    }
-  }, [selectedOption, selectedVariant]);
+  const resolvedVariant =
+    selectedOption && !selectedOption.variants.includes(selectedVariant)
+      ? selectedOption.variants[0] || 'Standard Service'
+      : selectedVariant;
 
   const handleContinue = () => {
     if (!selectedOption) return;
@@ -64,7 +62,7 @@ export default function CreateBatchStep1() {
     setServiceSelection({
       serviceTemplateId: IS_MOCK_MODE ? null : selectedOption.id,
       serviceName: selectedOption.name,
-      variantName: selectedVariant,
+      variantName: resolvedVariant,
       expectedRateRange: `₹${lowEstimate}–₹${highEstimate}`,
       typicalIndividualPrice: `₹${typicalInr}`,
     });
@@ -143,7 +141,7 @@ export default function CreateBatchStep1() {
           <View className="mt-6">
             <Text variant="h3" weight="semibold" className="mb-4">Select Variant</Text>
             {selectedOption.variants.map((variant) => {
-              const isVariantSelected = selectedVariant === variant;
+              const isVariantSelected = resolvedVariant === variant;
               return (
                 <TouchableOpacity
                   key={variant}

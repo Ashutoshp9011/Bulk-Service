@@ -52,6 +52,8 @@ async def get_active_batches(
     batch_repo: BatchRepository = Depends(get_batch_repo),
     participant_repo: BatchParticipantRepository = Depends(get_batch_participant_repo),
     member_repo: SocietyMemberRepository = Depends(get_society_member_repo),
+    society_repo: SocietyRepository = Depends(get_society_repo),
+    template_repo: ServiceTemplateRepository = Depends(get_service_template_repo),
     current_user: UserDB = Depends(get_current_active_user),
 ):
     if society_id is not None and not ObjectId.is_valid(society_id):
@@ -83,12 +85,56 @@ async def get_active_batches(
     batches = await batch_repo.get_active_batches(society_id=effective_society_id)
     if current_user.role == UserRole.vendor:
         vendor_id = str(current_user.id)
-        batches = [
-            b
-            for b in batches
-            if b.get("status") in (BatchStatus.COLLECTING.value, BatchStatus.BIDDING.value)
-            or b.get("selected_vendor_id") == vendor_id
+        categories = {
+            category.strip().casefold()
+            for category in current_user.service_categories
+            if category.strip()
+        }
+        pincodes = {
+            pincode.strip()
+            for pincode in current_user.service_pincodes
+            if pincode.strip()
+        }
+        assigned_batches = [
+            batch for batch in batches if batch.get("selected_vendor_id") == vendor_id
         ]
+        candidate_batches = [
+            batch
+            for batch in batches
+            if batch.get("status")
+            in (BatchStatus.COLLECTING.value, BatchStatus.BIDDING.value)
+        ]
+        society_ids = list(
+            {batch.get("society_id", "") for batch in candidate_batches}
+        )
+        societies = await society_repo.get_by_ids(society_ids)
+        template_ids = list(
+            {
+                batch.get("service_template_id", "")
+                for batch in candidate_batches
+                if batch.get("service_template_id")
+            }
+        )
+        templates = await template_repo.get_by_ids(template_ids)
+
+        matched_batches = []
+        if categories and pincodes:
+            for batch in candidate_batches:
+                society = societies.get(str(batch.get("society_id", "")))
+                if not society:
+                    continue
+                pincode = (society.get("pincode") or society.get("pin_code") or "").strip()
+                if pincode not in pincodes:
+                    continue
+                service_names = {str(batch.get("service_name", "")).strip().casefold()}
+                template_id = batch.get("service_template_id")
+                if template_id:
+                    template = templates.get(str(template_id))
+                    if template and template.get("name"):
+                        service_names.add(str(template["name"]).strip().casefold())
+                if categories.intersection(service_names):
+                    matched_batches.append(batch)
+        batches = assigned_batches + matched_batches
     joined_ids: set[str] = set()
     if current_user.role == UserRole.resident and batches:
         joined_ids = await participant_repo.get_joined_batch_ids(

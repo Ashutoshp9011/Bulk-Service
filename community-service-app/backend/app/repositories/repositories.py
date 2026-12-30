@@ -95,7 +95,15 @@ class BatchRepository(BaseRepository):
         self, society_id: Optional[str] = None, limit: int = 100
     ) -> List[Dict[str, Any]]:
         query: Dict[str, Any] = {
-            "status": {"$in": ["COLLECTING", "BIDDING", "VENDOR_SELECTED"]}
+            "status": {
+                "$in": [
+                    "COLLECTING",
+                    "BIDDING",
+                    "VENDOR_SELECTED",
+                    "SCHEDULING",
+                    "IN_PROGRESS",
+                ]
+            }
         }
         if society_id:
             query["society_id"] = society_id
@@ -234,6 +242,94 @@ class QuoteRepository(BaseRepository):
     ) -> Optional[Dict[str, Any]]:
         return await self.collection.find_one(
             {"batch_id": batch_id, "vendor_id": vendor_id}
+        )
+
+
+class ServiceSlotRepository(BaseRepository):
+    async def get_by_batch(
+        self, batch_id: str, active_only: bool = False
+    ) -> List[Dict[str, Any]]:
+        query: Dict[str, Any] = {"batch_id": batch_id}
+        if active_only:
+            query["is_active"] = True
+        return await self.get_all(query, sort=[("starts_at", 1)])
+
+    async def reserve_capacity(
+        self, slot_id: str, batch_id: str, vendor_id: str, now: datetime
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(slot_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(slot_id),
+                "batch_id": batch_id,
+                "vendor_id": vendor_id,
+                "is_active": True,
+                "starts_at": {"$gt": now},
+                "$expr": {"$lt": ["$reserved_count", "$capacity"]},
+            },
+            {"$inc": {"reserved_count": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def release_capacity(self, slot_id: str, batch_id: str) -> bool:
+        if not ObjectId.is_valid(slot_id):
+            return False
+        result = await self.collection.update_one(
+            {
+                "_id": ObjectId(slot_id),
+                "batch_id": batch_id,
+                "reserved_count": {"$gt": 0},
+            },
+            {"$inc": {"reserved_count": -1}},
+        )
+        return result.modified_count == 1
+
+
+class BookingRepository(BaseRepository):
+    async def get_by_batch_and_resident(
+        self, batch_id: str, resident_user_id: str
+    ) -> Optional[Dict[str, Any]]:
+        return await self.collection.find_one(
+            {"batch_id": batch_id, "resident_user_id": resident_user_id}
+        )
+
+    async def get_by_resident(self, resident_user_id: str) -> List[Dict[str, Any]]:
+        return await self.get_all(
+            {"resident_user_id": resident_user_id},
+            sort=[("created_at", -1)],
+        )
+
+    async def get_by_vendor(self, vendor_id: str) -> List[Dict[str, Any]]:
+        return await self.get_all(
+            {"vendor_id": vendor_id},
+            sort=[("created_at", -1)],
+        )
+
+    async def schedule(
+        self,
+        booking_id: str,
+        resident_user_id: str,
+        slot_id: str,
+        scheduled_at: datetime,
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(booking_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(booking_id),
+                "resident_user_id": resident_user_id,
+                "status": "CONFIRMED",
+            },
+            {
+                "$set": {
+                    "slot_id": slot_id,
+                    "status": "SCHEDULED",
+                    "scheduled_at": scheduled_at,
+                    "updated_at": scheduled_at,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
         )
 
 
