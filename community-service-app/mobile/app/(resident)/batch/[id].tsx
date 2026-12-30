@@ -11,6 +11,7 @@ import { IS_MOCK_MODE } from '../../../services/config';
 import { MOCK_BATCHES } from '../../../services/mock/data';
 import {
   useBatchDetailQuery,
+  useBookingsQuery,
   useCancelBatchMutation,
   useLeaveBatchMutation,
   useOpenBiddingMutation,
@@ -40,6 +41,8 @@ export default function BatchDetailScreen() {
     refetch,
   } = useBatchDetailQuery(batchId);
   const { data: society } = useSocietyDetailQuery(remoteBatch?.society_id);
+  const { data: bookings } = useBookingsQuery();
+  const existingBooking = bookings?.find((b) => b.batch_id === batchId);
 
   const leaveMutation = useLeaveBatchMutation();
   const openBiddingMutation = useOpenBiddingMutation();
@@ -77,6 +80,12 @@ export default function BatchDetailScreen() {
             ? 'Bidding Open'
             : remoteBatch.status === 'VENDOR_SELECTED'
             ? 'Vendor Selected'
+            : remoteBatch.status === 'SCHEDULING'
+            ? 'Scheduling Open'
+            : remoteBatch.status === 'IN_PROGRESS'
+            ? 'In Progress'
+            : remoteBatch.status === 'COMPLETED'
+            ? 'Completed'
             : remoteBatch.status === 'CANCELLED'
             ? 'Cancelled'
             : remoteBatch.status,
@@ -390,12 +399,32 @@ export default function BatchDetailScreen() {
             </View>
           )}
 
-          {batch.rawStatus === 'VENDOR_SELECTED' && (
+          {(batch.rawStatus === 'VENDOR_SELECTED' ||
+            batch.rawStatus === 'SCHEDULING' ||
+            batch.rawStatus === 'IN_PROGRESS' ||
+            existingBooking) && (
             <View className="absolute bottom-0 left-0 right-0 bg-surface border-t border-border p-4 shadow-sm">
-              <Button
-                title="View Selected Deal"
-                onPress={() => router.push(`/(resident)/deal/${batchId}`)}
-              />
+              {existingBooking ? (
+                <Button
+                  title={
+                    existingBooking.status === 'CONFIRMED'
+                      ? 'Choose Time Slot'
+                      : 'Track My Booking'
+                  }
+                  onPress={() =>
+                    router.push(
+                      existingBooking.status === 'CONFIRMED'
+                        ? `/(resident)/slot/${batchId}?bookingId=${existingBooking._id}`
+                        : `/(resident)/booking/${existingBooking._id}`
+                    )
+                  }
+                />
+              ) : (
+                <Button
+                  title="View Selected Deal"
+                  onPress={() => router.push(`/(resident)/deal/${batchId}`)}
+                />
+              )}
             </View>
           )}
         </>

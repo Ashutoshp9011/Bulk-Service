@@ -43,7 +43,14 @@ export default function VendorJobsScreen() {
           service: b.service_name,
           society: societyMap.get(b.society_id) || 'Community Society',
           units: `${b.total_units} Units`,
-          status: b.status === 'COMPLETED' ? 'Completed' : 'Awarded',
+          status:
+            b.status === 'COMPLETED'
+              ? 'Completed'
+              : b.status === 'IN_PROGRESS'
+              ? 'In Progress'
+              : b.status === 'SCHEDULING'
+              ? 'Scheduling'
+              : 'Awarded',
           date: b.service_window,
         }));
 
@@ -84,7 +91,16 @@ export default function VendorJobsScreen() {
                   <Text variant="h3" className="font-semibold flex-1 mr-2">{item.service}</Text>
                   <StatusPill
                     status={item.status}
-                    variant={item.status === 'Started' || item.status === 'Awarded' ? 'brand' : 'default'}
+                    variant={
+                      item.status === 'Completed'
+                        ? 'success'
+                        : item.status === 'Started' ||
+                          item.status === 'Awarded' ||
+                          item.status === 'In Progress' ||
+                          item.status === 'Scheduling'
+                        ? 'brand'
+                        : 'default'
+                    }
                   />
                 </View>
 

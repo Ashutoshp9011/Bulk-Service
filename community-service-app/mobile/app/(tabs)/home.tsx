@@ -7,14 +7,16 @@ import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
 import { IS_MOCK_MODE } from '../../services/config';
 import { MOCK_BATCHES, MOCK_COMMUNITY_SAVINGS, MOCK_SOCIETIES } from '../../services/mock/data';
-import { useBatchesQuery, useSocietyDetailQuery } from '../../services/api/hooks';
+import { useBatchesQuery, useSocietyDetailQuery, useSocietySavingsQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
+import { formatInrFromPaise } from '../../utils/format';
 
 export default function ResidentHomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
 
   const { data: society } = useSocietyDetailQuery(user?.societyId);
+  const { data: societySavings } = useSocietySavingsQuery();
   const {
     data: remoteBatches,
     isLoading,
@@ -141,11 +143,21 @@ export default function ResidentHomeScreen() {
           <Text variant="h2" weight="bold" className="text-white mb-2 leading-tight">
             {IS_MOCK_MODE
               ? `${societyName} saved ₹${MOCK_COMMUNITY_SAVINGS.savings.toLocaleString()} together`
+              : societySavings && societySavings.completed_bookings_count > 0
+              ? societySavings.savings_available && societySavings.total_savings_paise !== null
+                ? `${societyName} saved ${formatInrFromPaise(societySavings.total_savings_paise)} together`
+                : `${societyName} · ${societySavings.completed_bookings_count} completed bookings`
               : `${societyName} · ${remoteBatches?.length ?? 0} active batches`}
           </Text>
           <Text variant="subtext" className="text-gray-300">
             {IS_MOCK_MODE
               ? 'Across completed community services.'
+              : societySavings && societySavings.completed_bookings_count > 0
+              ? societySavings.savings_available
+                ? `Across ${societySavings.counted_bookings_count} verified completed booking${
+                    societySavings.counted_bookings_count === 1 ? '' : 's'
+                  }.`
+                : 'Savings unavailable because completed bookings lacked a reliable individual reference price.'
               : 'Book services together to unlock group vendor pricing.'}
           </Text>
         </Card>

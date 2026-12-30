@@ -6,7 +6,12 @@ import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { IS_MOCK_MODE } from '../../services/config';
 import { MOCK_SOCIETIES } from '../../services/mock/data';
-import { useMySocietyMembershipsQuery, useSocietyDetailQuery } from '../../services/api/hooks';
+import {
+  useMySavingsQuery,
+  useMySocietyMembershipsQuery,
+  useSocietyDetailQuery,
+} from '../../services/api/hooks';
+import { formatInrFromPaise } from '../../utils/format';
 import { showNotice } from '../../utils/alert';
 
 export default function ProfileScreen() {
@@ -15,6 +20,7 @@ export default function ProfileScreen() {
 
   const { data: society } = useSocietyDetailQuery(user?.societyId);
   const { data: memberships } = useMySocietyMembershipsQuery(user?.role === 'resident');
+  const { data: mySavings } = useMySavingsQuery(user?.role === 'resident');
 
   const activeMembership = memberships?.[0];
 
@@ -72,13 +78,37 @@ export default function ProfileScreen() {
         </View>
 
         {user?.role === 'resident' && (
-          <Card className="mb-6">
-            <Text variant="subtext" className="text-secondaryText mb-1 uppercase tracking-wider font-semibold">
-              Residence
-            </Text>
-            <Text variant="body" className="font-bold mb-1">{societyName}</Text>
-            <Text variant="body" className="text-secondaryText">{residenceLabel}</Text>
-          </Card>
+          <>
+            <Card className="mb-4">
+              <Text variant="subtext" className="text-secondaryText mb-1 uppercase tracking-wider font-semibold">
+                Residence
+              </Text>
+              <Text variant="body" className="font-bold mb-1">{societyName}</Text>
+              <Text variant="body" className="text-secondaryText">{residenceLabel}</Text>
+            </Card>
+
+            {!IS_MOCK_MODE && mySavings && (
+              <Card className="mb-6">
+                <Text variant="subtext" className="text-secondaryText mb-1 uppercase tracking-wider font-semibold">
+                  My Completed Savings
+                </Text>
+                <Text variant="h3" className="font-bold text-positive mb-1">
+                  {mySavings.savings_available
+                    ? formatInrFromPaise(mySavings.total_savings_paise)
+                    : 'Unavailable'}
+                </Text>
+                <Text variant="subtext" className="text-secondaryText">
+                  {mySavings.completed_bookings_count === 0
+                    ? 'Complete a scheduled booking to start tracking savings.'
+                    : mySavings.savings_available
+                    ? `Across ${mySavings.counted_bookings_count} completed booking${
+                        mySavings.counted_bookings_count === 1 ? '' : 's'
+                      }.`
+                    : 'Completed bookings lacked a verified individual reference price.'}
+                </Text>
+              </Card>
+            )}
+          </>
         )}
 
         <View className="bg-surface rounded-2xl overflow-hidden border border-border mb-6">

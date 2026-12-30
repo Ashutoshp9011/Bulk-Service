@@ -46,6 +46,10 @@ export default function BatchesScreen() {
             ? 'Bidding open'
             : b.status === 'VENDOR_SELECTED'
             ? 'Vendor selected'
+            : b.status === 'SCHEDULING'
+            ? 'Scheduling'
+            : b.status === 'IN_PROGRESS'
+            ? 'In progress'
             : b.status === 'COMPLETED'
             ? 'Completed'
             : 'Cancelled';
