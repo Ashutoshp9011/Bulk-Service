@@ -183,10 +183,20 @@ INDEX_SPECS: Tuple[IndexSpec, ...] = (
         purpose="Resident booking history sorted chronologically",
     ),
     IndexSpec(
+        collection="bookings",
+        keys=(("society_id", ASCENDING), ("status", ASCENDING)),
+        purpose="Aggregate completed bookings for society savings summaries",
+    ),
+    IndexSpec(
         collection="reviews",
         keys=(("booking_id", ASCENDING),),
         unique=True,
         purpose="Enforce one review per booking",
+    ),
+    IndexSpec(
+        collection="reviews",
+        keys=(("vendor_id", ASCENDING), ("created_at", DESCENDING)),
+        purpose="Fetch vendor reviews newest first and compute ratings",
     ),
     IndexSpec(
         collection="notifications",

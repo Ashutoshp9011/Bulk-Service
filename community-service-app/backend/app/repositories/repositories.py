@@ -35,6 +35,22 @@ class UserRepository(BaseRepository):
             return None
         return await self.get_by_id(user_id)
 
+    async def increment_jobs_completed(self, user_id: str) -> None:
+        if not ObjectId.is_valid(user_id):
+            return
+        await self.collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$inc": {"jobs_completed": 1}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+        )
+
+    async def update_vendor_rating(self, user_id: str, rating: float) -> None:
+        if not ObjectId.is_valid(user_id):
+            return
+        await self.collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$set": {"rating": rating, "updated_at": datetime.now(timezone.utc)}},
+        )
+
 
 class SocietyRepository(BaseRepository):
     async def list_active(self, limit: int = 50) -> List[Dict[str, Any]]:
@@ -331,6 +347,178 @@ class BookingRepository(BaseRepository):
             },
             return_document=ReturnDocument.AFTER,
         )
+
+    async def start_service(
+        self, booking_id: str, vendor_id: str, now: datetime
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(booking_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(booking_id),
+                "vendor_id": vendor_id,
+                "status": "SCHEDULED",
+            },
+            {
+                "$set": {
+                    "status": "IN_PROGRESS",
+                    "started_at": now,
+                    "updated_at": now,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def set_completion_otp(
+        self,
+        booking_id: str,
+        resident_user_id: str,
+        otp_hash: str,
+        otp_salt: str,
+        generated_at: datetime,
+        expires_at: datetime,
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(booking_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(booking_id),
+                "resident_user_id": resident_user_id,
+                "status": {"$in": ["SCHEDULED", "IN_PROGRESS"]},
+            },
+            {
+                "$set": {
+                    "otp_hash": otp_hash,
+                    "otp_salt": otp_salt,
+                    "otp_generated_at": generated_at,
+                    "otp_expires_at": expires_at,
+                    "otp_attempts": 0,
+                    "otp_used_at": None,
+                    "updated_at": generated_at,
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def increment_otp_attempts(
+        self,
+        booking_id: str,
+        vendor_id: str,
+        now: datetime,
+        max_attempts: int = 5,
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(booking_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(booking_id),
+                "vendor_id": vendor_id,
+                "status": {"$in": ["SCHEDULED", "IN_PROGRESS"]},
+                "otp_used_at": None,
+                "otp_attempts": {"$lt": max_attempts},
+            },
+            {
+                "$inc": {"otp_attempts": 1},
+                "$set": {"updated_at": now},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def complete_with_otp(
+        self,
+        booking_id: str,
+        vendor_id: str,
+        expected_otp_hash: str,
+        now: datetime,
+        max_attempts: int = 5,
+    ) -> Optional[Dict[str, Any]]:
+        if not ObjectId.is_valid(booking_id):
+            return None
+        return await self.collection.find_one_and_update(
+            {
+                "_id": ObjectId(booking_id),
+                "vendor_id": vendor_id,
+                "status": {"$in": ["SCHEDULED", "IN_PROGRESS"]},
+                "otp_hash": expected_otp_hash,
+                "otp_used_at": None,
+                "otp_expires_at": {"$gt": now},
+                "otp_attempts": {"$lt": max_attempts},
+            },
+            {
+                "$set": {
+                    "status": "COMPLETED",
+                    "completed_at": now,
+                    "otp_used_at": now,
+                    "updated_at": now,
+                },
+                "$unset": {
+                    "otp_hash": "",
+                    "otp_salt": "",
+                },
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def mark_rated(self, booking_id: str) -> None:
+        if not ObjectId.is_valid(booking_id):
+            return
+        await self.collection.update_one(
+            {"_id": ObjectId(booking_id)},
+            {"$set": {"has_rating": True, "updated_at": datetime.now(timezone.utc)}},
+        )
+
+    async def get_completed_by_resident(
+        self, resident_user_id: str
+    ) -> List[Dict[str, Any]]:
+        return await self.get_all(
+            {"resident_user_id": resident_user_id, "status": "COMPLETED"},
+            sort=[("completed_at", -1), ("updated_at", -1)],
+            limit=500,
+        )
+
+    async def get_completed_by_society(self, society_id: str) -> List[Dict[str, Any]]:
+        return await self.get_all(
+            {"society_id": society_id, "status": "COMPLETED"},
+            sort=[("completed_at", -1), ("updated_at", -1)],
+            limit=500,
+        )
+
+    async def count_completed_for_batch(self, batch_id: str) -> int:
+        return await self.count({"batch_id": batch_id, "status": "COMPLETED"})
+
+
+class ReviewRepository(BaseRepository):
+    async def get_by_booking(self, booking_id: str) -> Optional[Dict[str, Any]]:
+        return await self.collection.find_one({"booking_id": booking_id})
+
+    async def get_by_vendor(
+        self, vendor_id: str, skip: int = 0, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        return await self.get_all(
+            {"vendor_id": vendor_id},
+            skip=skip,
+            limit=limit,
+            sort=[("created_at", -1)],
+        )
+
+    async def get_vendor_rating_stats(self, vendor_id: str) -> tuple[float, int]:
+        pipeline = [
+            {"$match": {"vendor_id": vendor_id}},
+            {
+                "$group": {
+                    "_id": "$vendor_id",
+                    "avg_rating": {"$avg": "$rating"},
+                    "count": {"$sum": 1},
+                }
+            },
+        ]
+        cursor = await self.collection.aggregate(pipeline)
+        rows = await cursor.to_list(length=1)
+        if not rows:
+            return 0.0, 0
+        avg_val = round(float(rows[0].get("avg_rating") or 0.0), 2)
+        count_val = int(rows[0].get("count") or 0)
+        return avg_val, count_val
 
 
 class RefreshSessionRepository(BaseRepository):
