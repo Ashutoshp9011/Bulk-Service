@@ -5,16 +5,16 @@ import { Button } from '../../components/ui/Button';
 import { TrendingDown } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
-import { IS_MOCK_MODE } from '../../services/config';
-import { MOCK_BATCHES, MOCK_COMMUNITY_SAVINGS, MOCK_SOCIETIES } from '../../services/mock/data';
-import { useBatchesQuery, useSocietyDetailQuery } from '../../services/api/hooks';
+import { useBatchesQuery, useSocietyDetailQuery, useSocietySavingsQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
+import { formatInrFromPaise } from '../../utils/format';
 
 export default function ResidentHomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
 
   const { data: society } = useSocietyDetailQuery(user?.societyId);
+  const { data: societySavings } = useSocietySavingsQuery();
   const {
     data: remoteBatches,
     isLoading,
@@ -23,29 +23,19 @@ export default function ResidentHomeScreen() {
     refetch,
   } = useBatchesQuery(user?.societyId);
 
-  const societyName = IS_MOCK_MODE
-    ? MOCK_SOCIETIES.find((s) => s.id === user?.societyId)?.name || 'Green Valley Residency'
-    : society?.name || 'Your Society';
+  const societyName = society?.name || 'Your Society';
 
-  const activeBatch = IS_MOCK_MODE
-    ? {
-        id: MOCK_BATCHES[0].id,
-        serviceName: MOCK_BATCHES[0].serviceName,
-        joinedCount: MOCK_BATCHES[0].joinedCount,
-        targetCount: MOCK_BATCHES[0].targetCount,
-        expectedRateRange: MOCK_BATCHES[0].expectedRateRange,
-        typicalIndividualPrice: MOCK_BATCHES[0].typicalIndividualPrice,
-      }
-    : remoteBatches && remoteBatches.length > 0
-    ? {
-        id: remoteBatches[0]._id,
-        serviceName: remoteBatches[0].service_name.toUpperCase(),
-        joinedCount: remoteBatches[0].joined_count,
-        targetCount: remoteBatches[0].target_count,
-        expectedRateRange: remoteBatches[0].expected_rate_range,
-        typicalIndividualPrice: remoteBatches[0].typical_individual_price,
-      }
-    : null;
+  const activeBatch =
+    remoteBatches && remoteBatches.length > 0
+      ? {
+          id: remoteBatches[0]._id,
+          serviceName: remoteBatches[0].service_name.toUpperCase(),
+          joinedCount: remoteBatches[0].joined_count,
+          targetCount: remoteBatches[0].target_count,
+          expectedRateRange: remoteBatches[0].expected_rate_range,
+          typicalIndividualPrice: remoteBatches[0].typical_individual_price,
+        }
+      : null;
 
   const progressPercentage = activeBatch
     ? Math.min(100, Math.round((activeBatch.joinedCount / Math.max(1, activeBatch.targetCount)) * 100))
@@ -60,14 +50,14 @@ export default function ResidentHomeScreen() {
         <Text variant="subtext" className="mb-1">{societyName}</Text>
         <Text variant="h2" weight="bold" className="mb-6">Hello, {user?.name || 'Resident'}</Text>
 
-        {!IS_MOCK_MODE && isLoading ? (
+        {isLoading ? (
           <Card className="mb-4 items-center py-10">
             <ActivityIndicator size="large" color="#182B3A" />
             <Text variant="subtext" className="mt-3 text-secondaryText">
               Loading community batches...
             </Text>
           </Card>
-        ) : !IS_MOCK_MODE && isError ? (
+        ) : isError ? (
           <Card className="mb-4 items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
               {getErrorMessage(error, 'Failed to load community batches.')}
@@ -139,13 +129,19 @@ export default function ResidentHomeScreen() {
             <TrendingDown size={24} color="#FFFFFF" />
           </View>
           <Text variant="h2" weight="bold" className="text-white mb-2 leading-tight">
-            {IS_MOCK_MODE
-              ? `${societyName} saved ₹${MOCK_COMMUNITY_SAVINGS.savings.toLocaleString()} together`
+            {societySavings && societySavings.completed_bookings_count > 0
+              ? societySavings.savings_available && societySavings.total_savings_paise !== null
+                ? `${societyName} saved ${formatInrFromPaise(societySavings.total_savings_paise)} together`
+                : `${societyName} · ${societySavings.completed_bookings_count} completed bookings`
               : `${societyName} · ${remoteBatches?.length ?? 0} active batches`}
           </Text>
           <Text variant="subtext" className="text-gray-300">
-            {IS_MOCK_MODE
-              ? 'Across completed community services.'
+            {societySavings && societySavings.completed_bookings_count > 0
+              ? societySavings.savings_available
+                ? `Across ${societySavings.counted_bookings_count} verified completed booking${
+                    societySavings.counted_bookings_count === 1 ? '' : 's'
+                  }.`
+                : 'Savings unavailable because completed bookings lacked a reliable individual reference price.'
               : 'Book services together to unlock group vendor pricing.'}
           </Text>
         </Card>

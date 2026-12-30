@@ -4,7 +4,6 @@ import { Card } from '../../../../components/ui/Card';
 import { Button } from '../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Users, Clock, ShieldCheck, TrendingDown } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../../services/config';
 import { useBatchDetailQuery, useBatchQuotesQuery } from '../../../../services/api/hooks';
 import { getErrorMessage } from '../../../../services/api/client';
 import { useAuthStore } from '../../../../stores/auth';
@@ -24,44 +23,19 @@ export default function QuoteComparisonScreen() {
     refetch,
   } = useBatchQuotesQuery(batchId);
 
-  const mockQuotes = [
-    {
-      id: 'vendor-1',
-      name: 'COOLCARE SERVICES',
-      price: 450,
-      teamSize: 6,
-      completion: '1-day',
-      warranty: '30-day',
-      badge: 'Best overall value',
-      status: 'PENDING',
-    },
-    {
-      id: 'vendor-2',
-      name: 'QUICKFIX SERVICES',
-      price: 425,
-      teamSize: 3,
-      completion: '2-day',
-      warranty: '15-day',
-      badge: 'Lowest price',
-      status: 'PENDING',
-    },
-  ];
-
   const sortedRemote = [...(remoteQuotes ?? [])].sort((a, b) => a.price_per_unit - b.price_per_unit);
   const lowestId = sortedRemote[0]?._id;
 
-  const quotes = IS_MOCK_MODE
-    ? mockQuotes
-    : sortedRemote.map((q, idx) => ({
-        id: q._id,
-        name: `Vendor Offer #${idx + 1}`,
-        price: q.price_per_unit,
-        teamSize: q.team_size,
-        completion: `${q.completion_days}d`,
-        warranty: `${q.warranty_days}d`,
-        badge: q._id === lowestId ? 'Lowest price' : q.status,
-        status: q.status,
-      }));
+  const quotes = sortedRemote.map((q, idx) => ({
+    id: q._id,
+    name: `Vendor Offer #${idx + 1}`,
+    price: q.price_per_unit,
+    teamSize: q.team_size,
+    completion: `${q.completion_days}d`,
+    warranty: `${q.warranty_days}d`,
+    badge: q._id === lowestId ? 'Lowest price' : q.status,
+    status: q.status,
+  }));
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -75,11 +49,11 @@ export default function QuoteComparisonScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">

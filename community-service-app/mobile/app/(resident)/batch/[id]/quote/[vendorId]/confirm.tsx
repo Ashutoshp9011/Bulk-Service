@@ -4,7 +4,6 @@ import { Button } from '../../../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../../../../services/config';
 import { useAcceptQuoteMutation, useBatchDetailQuery, useBatchQuotesQuery } from '../../../../../../services/api/hooks';
 import { getErrorMessage } from '../../../../../../services/api/client';
 
@@ -25,11 +24,6 @@ export default function VendorSelectionConfirmScreen() {
 
   const handleConfirm = async () => {
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      router.replace('/(tabs)/batches');
-      return;
-    }
-
     const quoteIdToAccept = targetQuote?._id || quoteOrVendorId;
     if (!quoteIdToAccept) {
       setErrorMessage('Quote identifier is missing.');
@@ -68,7 +62,7 @@ export default function VendorSelectionConfirmScreen() {
           <Text variant="body" className="text-white/80 text-center mb-8 text-lg">
             You are about to select{' '}
             <Text className="font-bold text-white">
-              {IS_MOCK_MODE ? 'CoolCare Services' : `₹${targetQuote?.price_per_unit ?? ''} / unit quote`}
+              {`₹${targetQuote?.price_per_unit ?? ''} / unit quote`}
             </Text>{' '}
             as the official vendor for the {batch?.service_name || 'community service'} batch.
           </Text>

@@ -3,48 +3,100 @@ import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { CheckCircle2, ShieldCheck } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
-import { useBatchDetailQuery, useBatchQuotesQuery } from '../../../services/api/hooks';
-import { showNotice } from '../../../utils/alert';
+import {
+  useBatchDetailQuery,
+  useBatchQuotesQuery,
+  useBookingsQuery,
+  useConfirmBookingMutation,
+} from '../../../services/api/hooks';
+import { getErrorMessage } from '../../../services/api/client';
 
 export default function ResidentFinalDealScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const batchId = typeof id === 'string' ? id : '';
   const router = useRouter();
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { data: batch, isLoading: batchLoading } = useBatchDetailQuery(batchId);
-  const { data: quotes, isLoading: quotesLoading } = useBatchQuotesQuery(batchId);
+  const {
+    data: batch,
+    isLoading: batchLoading,
+    isError: batchError,
+    error: batchErrObj,
+    refetch: refetchBatch,
+  } = useBatchDetailQuery(batchId);
+  const {
+    data: quotes,
+    isLoading: quotesLoading,
+    isError: quotesError,
+    error: quotesErrObj,
+    refetch: refetchQuotes,
+  } = useBatchQuotesQuery(batchId);
+  const { data: bookings, isLoading: bookingsLoading } = useBookingsQuery();
+  const confirmBookingMutation = useConfirmBookingMutation();
 
   const acceptedQuote = quotes?.find(
     (q) => q._id === batch?.selected_quote_id || q.status === 'ACCEPTED'
   );
+  const existingBooking = bookings?.find((b) => b.batch_id === batchId);
 
-  const deal = IS_MOCK_MODE
-    ? {
-        serviceName: 'AC Service',
-        vendorName: 'CoolCare Services',
-        pricePerUnit: 450,
-        warranty: '30-day warranty',
-        userUnits: 2,
-      }
-    : batch && acceptedQuote
-    ? {
-        serviceName: batch.service_name,
-        vendorName: `Vendor ${acceptedQuote.vendor_id.slice(-6)}`,
-        pricePerUnit: acceptedQuote.price_per_unit,
-        warranty: `${acceptedQuote.warranty_days}-day warranty`,
-        userUnits: 1,
-      }
-    : null;
+  const deal =
+    batch && acceptedQuote
+      ? {
+          serviceName: batch.service_name,
+          vendorName: existingBooking?.vendor_business_name || `Vendor ${acceptedQuote.vendor_id.slice(-6)}`,
+          pricePerUnit: acceptedQuote.price_per_unit,
+          warranty: `${acceptedQuote.warranty_days}-day warranty`,
+          userUnits: existingBooking?.unit_count ?? 1,
+        }
+      : null;
 
-  const isLoading = !IS_MOCK_MODE && (batchLoading || quotesLoading);
+  const isLoading = batchLoading || quotesLoading || bookingsLoading;
+  const hasError = batchError || quotesError;
+
+  const handleConfirmDeal = async () => {
+    setErrorMessage(null);
+    if (existingBooking) {
+      if (existingBooking.status === 'CONFIRMED') {
+        router.push(`/(resident)/slot/${batchId}?bookingId=${existingBooking._id}`);
+      } else {
+        router.push(`/(resident)/booking/${existingBooking._id}`);
+      }
+      return;
+    }
+
+    try {
+      const created = await confirmBookingMutation.mutateAsync({ batch_id: batchId });
+      router.replace(`/(resident)/slot/${batchId}?bookingId=${created._id}`);
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err, 'Unable to confirm booking for this deal.'));
+    }
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-background">
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
+        </View>
+      ) : hasError ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Card className="w-full max-w-md items-center py-6">
+            <Text variant="body" className="text-error text-center mb-4">
+              {getErrorMessage(batchErrObj || quotesErrObj, 'Unable to load deal details.')}
+            </Text>
+            <Button
+              title="Retry"
+              variant="secondary"
+              onPress={() => {
+                void refetchBatch();
+                void refetchQuotes();
+              }}
+              className="mb-3 w-full"
+            />
+            <Button title="Back to Batches" variant="outline" onPress={() => router.replace('/(tabs)/batches')} className="w-full" />
+          </Card>
         </View>
       ) : !deal ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -89,35 +141,48 @@ export default function ResidentFinalDealScreen() {
               </View>
             </Card>
 
-            <Card className="mb-8">
+            <Card className="mb-6">
               <View className="flex-row justify-between items-center">
                 <Text variant="body" className="font-semibold">Batch Price per Unit</Text>
                 <Text variant="h3" className="font-bold">₹{deal.pricePerUnit}</Text>
               </View>
             </Card>
+
+            {errorMessage && (
+              <View className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
+                <Text variant="subtext" className="text-error text-center">
+                  {errorMessage}
+                </Text>
+              </View>
+            )}
           </ScrollView>
 
           <View className="p-4 bg-surface border-t border-border">
-            <Button
-              title={IS_MOCK_MODE ? 'Confirm Service' : 'Done'}
-              onPress={() => {
-                if (IS_MOCK_MODE) {
-                  router.push(`/(resident)/slot/${batchId}`);
-                } else {
-                  showNotice(
-                    'Deal Locked',
-                    'Your coordinator has locked the winning quote. Slot scheduling API endpoints are not yet enabled on the backend.'
-                  );
-                  router.replace('/(tabs)/batches');
-                }
-              }}
-              className="mb-3"
-            />
-            <Button
-              title="Back to Batches"
-              variant="outline"
-              onPress={() => router.replace('/(tabs)/batches')}
-            />
+            <View className="w-full max-w-[880px] self-center">
+              {batch && !batch.is_joined && !existingBooking ? (
+                <Text variant="subtext" className="text-secondaryText text-center mb-3">
+                  Only batch participants can confirm a service booking for this deal.
+                </Text>
+              ) : (
+                <Button
+                  title={
+                    existingBooking
+                      ? existingBooking.status === 'CONFIRMED'
+                        ? 'Choose Time Slot'
+                        : 'View Booking Status'
+                      : 'Confirm Service & Choose Slot'
+                  }
+                  isLoading={confirmBookingMutation.isPending}
+                  onPress={handleConfirmDeal}
+                  className="mb-3"
+                />
+              )}
+              <Button
+                title="Back to Batches"
+                variant="outline"
+                onPress={() => router.replace('/(tabs)/batches')}
+              />
+            </View>
           </View>
         </>
       )}

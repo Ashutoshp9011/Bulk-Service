@@ -4,7 +4,6 @@ import { Card } from '../../../../../components/ui/Card';
 import { Button } from '../../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Users, Clock, ShieldCheck } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../../../services/config';
 import { useBatchQuotesQuery } from '../../../../../services/api/hooks';
 import { useAuthStore } from '../../../../../stores/auth';
 
@@ -20,16 +19,7 @@ export default function QuoteDetailScreen() {
     (q) => q._id === quoteOrVendorId || q.vendor_id === quoteOrVendorId
   );
 
-  const quote = IS_MOCK_MODE
-    ? {
-        name: 'CoolCare Services',
-        price: 450,
-        teamSize: 6,
-        completion: '1 day',
-        warranty: '30 days',
-        status: 'PENDING',
-      }
-    : foundQuote
+  const quote = foundQuote
     ? {
         name: `Vendor ${foundQuote.vendor_id.slice(-6)}`,
         price: foundQuote.price_per_unit,
@@ -52,7 +42,7 @@ export default function QuoteDetailScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>

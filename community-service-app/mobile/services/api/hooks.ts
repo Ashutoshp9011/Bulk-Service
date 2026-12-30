@@ -1,34 +1,40 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   batchesApi,
+  bookingsApi,
   quotesApi,
+  reviewsApi,
+  savingsApi,
   servicesApi,
+  slotsApi,
   societiesApi,
   usersApi,
 } from './endpoints';
 import { queryKeys } from './queryClient';
 import type {
   BatchCreatePayload,
-  BatchDTO,
   BatchJoinPayload,
   BatchUpdatePayload,
+  BookingCompletePayload,
+  BookingConfirmPayload,
+  BookingSchedulePayload,
   QuoteCreatePayload,
-  QuoteDTO,
   QuoteStatus,
   QuoteUpdatePayload,
+  ReviewCreatePayload,
+  ServiceSlotCreatePayload,
   SocietyJoinPayload,
   UserUpdatePayload,
   VendorQuotePageDTO,
   VendorQuoteWithBatchDTO,
 } from './types';
 import { mapUserDtoToUser, useAuthStore } from '../../stores/auth';
-import { IS_MOCK_MODE } from '../config';
 
 export function useSocietiesQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.societies,
     queryFn: () => societiesApi.list(),
-    enabled: enabled && !IS_MOCK_MODE,
+    enabled,
   });
 }
 
@@ -38,7 +44,7 @@ export function useSocietySearchQuery(queryText: string, enabled = true) {
     queryKey: queryKeys.societySearch(trimmed),
     queryFn: () =>
       trimmed.length >= 2 ? societiesApi.search(trimmed) : societiesApi.list(),
-    enabled: enabled && !IS_MOCK_MODE,
+    enabled,
   });
 }
 
@@ -46,7 +52,7 @@ export function useSocietyDetailQuery(societyId?: string | null) {
   return useQuery({
     queryKey: queryKeys.societyDetail(societyId ?? ''),
     queryFn: () => societiesApi.getById(societyId!),
-    enabled: Boolean(societyId) && !IS_MOCK_MODE,
+    enabled: Boolean(societyId),
   });
 }
 
@@ -55,7 +61,7 @@ export function useMySocietyMembershipsQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.mySocieties,
     queryFn: () => societiesApi.getMyMemberships(),
-    enabled: enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: enabled && isAuthenticated,
   });
 }
 
@@ -63,7 +69,7 @@ export function useServicesQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.services,
     queryFn: () => servicesApi.list(),
-    enabled: enabled && !IS_MOCK_MODE,
+    enabled,
   });
 }
 
@@ -72,7 +78,7 @@ export function useBatchesQuery(societyId?: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.batches(societyId),
     queryFn: () => batchesApi.list(societyId),
-    enabled: enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: enabled && isAuthenticated,
   });
 }
 
@@ -81,7 +87,7 @@ export function useBatchDetailQuery(batchId?: string | null) {
   return useQuery({
     queryKey: queryKeys.batchDetail(batchId ?? ''),
     queryFn: () => batchesApi.getById(batchId!),
-    enabled: Boolean(batchId) && isAuthenticated && !IS_MOCK_MODE,
+    enabled: Boolean(batchId) && isAuthenticated,
   });
 }
 
@@ -90,7 +96,7 @@ export function useBatchParticipantsQuery(batchId?: string | null, enabled = tru
   return useQuery({
     queryKey: queryKeys.batchParticipants(batchId ?? ''),
     queryFn: () => batchesApi.getParticipants(batchId!),
-    enabled: Boolean(batchId) && enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: Boolean(batchId) && enabled && isAuthenticated,
   });
 }
 
@@ -99,7 +105,7 @@ export function useBatchQuotesQuery(batchId?: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.batchQuotes(batchId ?? ''),
     queryFn: () => quotesApi.getByBatch(batchId!),
-    enabled: Boolean(batchId) && enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: Boolean(batchId) && enabled && isAuthenticated,
   });
 }
 
@@ -115,7 +121,7 @@ export function useVendorQuotesPageQuery(
   const status = params.status;
   return useQuery<VendorQuotePageDTO>({
     queryKey: [...queryKeys.vendorQuotes, skip, limit, status ?? 'all'],
-    enabled: enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: enabled && isAuthenticated,
     queryFn: () => quotesApi.getMine({ skip, limit, status }),
   });
 }
@@ -124,7 +130,7 @@ export function useVendorQuotesQuery(enabled = true) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: queryKeys.vendorQuotes,
-    enabled: enabled && isAuthenticated && !IS_MOCK_MODE,
+    enabled: enabled && isAuthenticated,
     queryFn: async (): Promise<VendorQuoteWithBatch[]> => {
       const page = await quotesApi.getMine({ skip: 0, limit: 50 });
       return page.items;
@@ -273,5 +279,187 @@ export function useAcceptQuoteMutation() {
       await qc.invalidateQueries({ queryKey: ['batches'] });
       await qc.invalidateQueries({ queryKey: queryKeys.vendorQuotes });
     },
+  });
+}
+
+export function useBatchSlotsQuery(batchId?: string | null, enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.slots(batchId ?? ''),
+    queryFn: () => slotsApi.listByBatch(batchId!),
+    enabled: Boolean(batchId) && enabled && isAuthenticated,
+  });
+}
+
+export function useCreateServiceSlotMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ServiceSlotCreatePayload) => slotsApi.create(payload),
+    onSuccess: async (_created, vars) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.slots(vars.batch_id) });
+      await qc.invalidateQueries({ queryKey: queryKeys.batchDetail(vars.batch_id) });
+    },
+  });
+}
+
+export function useBookingsQuery(enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.bookings,
+    queryFn: () => bookingsApi.list(),
+    enabled: enabled && isAuthenticated,
+  });
+}
+
+export function useBookingDetailQuery(bookingId?: string | null, enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.bookingDetail(bookingId ?? ''),
+    queryFn: () => bookingsApi.getById(bookingId!),
+    enabled: Boolean(bookingId) && enabled && isAuthenticated,
+  });
+}
+
+export function useConfirmBookingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: BookingConfirmPayload) => bookingsApi.confirm(payload),
+    onSuccess: async (created) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.batchDetail(created.batch_id) });
+      await qc.invalidateQueries({ queryKey: ['batches'] });
+      qc.setQueryData(queryKeys.bookingDetail(created._id), created);
+    },
+  });
+}
+
+export function useScheduleBookingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      bookingId,
+      payload,
+    }: {
+      bookingId: string;
+      payload: BookingSchedulePayload;
+    }) => bookingsApi.schedule(bookingId, payload),
+    onSuccess: async (updated) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.slots(updated.batch_id) });
+      await qc.invalidateQueries({ queryKey: queryKeys.batchDetail(updated.batch_id) });
+      await qc.invalidateQueries({ queryKey: ['batches'] });
+      qc.setQueryData(queryKeys.bookingDetail(updated._id), updated);
+    },
+  });
+}
+
+export function useStartBookingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bookingId: string) => bookingsApi.start(bookingId),
+    onSuccess: async (updated) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.batchDetail(updated.batch_id) });
+      await qc.invalidateQueries({ queryKey: ['batches'] });
+      qc.setQueryData(queryKeys.bookingDetail(updated._id), updated);
+    },
+  });
+}
+
+export function useGenerateCompletionOtpMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bookingId: string) => bookingsApi.generateCompletionOtp(bookingId),
+    onSuccess: async (_res, bookingId) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.bookingDetail(bookingId) });
+    },
+  });
+}
+
+export function useCompleteBookingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      bookingId,
+      payload,
+    }: {
+      bookingId: string;
+      payload: BookingCompletePayload;
+    }) => bookingsApi.completeWithOtp(bookingId, payload),
+    onSuccess: async (completed) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.bookingSavings(completed._id) });
+      await qc.invalidateQueries({ queryKey: queryKeys.mySavings });
+      await qc.invalidateQueries({ queryKey: queryKeys.societySavings });
+      await qc.invalidateQueries({ queryKey: queryKeys.batchDetail(completed.batch_id) });
+      await qc.invalidateQueries({ queryKey: ['batches'] });
+      qc.setQueryData(queryKeys.bookingDetail(completed._id), completed);
+    },
+  });
+}
+
+export function useBookingSavingsQuery(bookingId?: string | null, enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.bookingSavings(bookingId ?? ''),
+    queryFn: () => bookingsApi.getSavings(bookingId!),
+    enabled: Boolean(bookingId) && enabled && isAuthenticated,
+  });
+}
+
+export function useBookingRatingQuery(bookingId?: string | null, enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.bookingRating(bookingId ?? ''),
+    queryFn: () => bookingsApi.getRating(bookingId!),
+    enabled: Boolean(bookingId) && enabled && isAuthenticated,
+  });
+}
+
+export function useSubmitBookingRatingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      bookingId,
+      payload,
+    }: {
+      bookingId: string;
+      payload: ReviewCreatePayload;
+    }) => bookingsApi.submitRating(bookingId, payload),
+    onSuccess: async (review, vars) => {
+      await qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      await qc.invalidateQueries({ queryKey: queryKeys.bookingDetail(vars.bookingId) });
+      await qc.invalidateQueries({ queryKey: queryKeys.vendorReviews(review.vendor_id) });
+      qc.setQueryData(queryKeys.bookingRating(vars.bookingId), review);
+    },
+  });
+}
+
+export function useVendorReviewsQuery(vendorId?: string | null, enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.vendorReviews(vendorId ?? ''),
+    queryFn: () => reviewsApi.listByVendor(vendorId!),
+    enabled: Boolean(vendorId) && enabled && isAuthenticated,
+  });
+}
+
+export function useMySavingsQuery(enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: queryKeys.mySavings,
+    queryFn: () => savingsApi.getMine(),
+    enabled: enabled && isAuthenticated,
+  });
+}
+
+export function useSocietySavingsQuery(enabled = true) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const societyId = useAuthStore((s) => s.user?.societyId);
+  return useQuery({
+    queryKey: queryKeys.societySavings,
+    queryFn: () => savingsApi.getSociety(),
+    enabled: Boolean(societyId) && enabled && isAuthenticated,
   });
 }

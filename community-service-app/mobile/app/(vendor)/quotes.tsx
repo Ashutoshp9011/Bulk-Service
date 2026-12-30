@@ -5,7 +5,6 @@ import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { IS_MOCK_MODE } from '../../services/config';
 import { useSocietiesQuery, useVendorQuotesPageQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
 import { formatShortDate } from '../../utils/format';
@@ -24,63 +23,33 @@ export default function VendorQuotesScreen() {
   const { data: societies } = useSocietiesQuery();
   const societyMap = new Map((societies ?? []).map((s) => [s._id, s.name]));
 
-  const quotes = IS_MOCK_MODE
-    ? [
-        {
-          id: '1',
-          service: 'AC Service',
-          society: 'Green Valley Residency',
-          price: '₹450 / AC',
-          status: 'Revision Requested',
-          tab: 'Pending',
-          date: 'Submitted 18 Sep',
-        },
-        {
-          id: '2',
-          service: 'Car Wash',
-          society: 'Omaxe Heights',
-          price: '₹300 / Car',
-          status: 'Under Review',
-          tab: 'Pending',
-          date: 'Submitted 19 Sep',
-        },
-        {
-          id: '3',
-          service: 'Pest Control',
-          society: 'Purva Riviera',
-          price: '₹600 / Unit',
-          status: 'Accepted',
-          tab: 'Accepted',
-          date: 'Awarded 15 Sep',
-        },
-      ]
-    : (remoteItems ?? []).map(({ quote, batch }) => {
-        const statusLabel =
-          quote.status === 'REVISION_REQUESTED'
-            ? 'Revision Requested'
-            : quote.status === 'ACCEPTED'
-            ? 'Accepted'
-            : quote.status === 'REJECTED'
-            ? 'Rejected'
-            : 'Under Review';
+  const quotes = (remoteItems ?? []).map(({ quote, batch }) => {
+    const statusLabel =
+      quote.status === 'REVISION_REQUESTED'
+        ? 'Revision Requested'
+        : quote.status === 'ACCEPTED'
+        ? 'Accepted'
+        : quote.status === 'REJECTED'
+        ? 'Rejected'
+        : 'Under Review';
 
-        const tab =
-          quote.status === 'ACCEPTED'
-            ? 'Accepted'
-            : quote.status === 'REJECTED'
-            ? 'Rejected'
-            : 'Pending';
+    const tab =
+      quote.status === 'ACCEPTED'
+        ? 'Accepted'
+        : quote.status === 'REJECTED'
+        ? 'Rejected'
+        : 'Pending';
 
-        return {
-          id: quote._id,
-          service: batch?.service_name || 'Service Batch',
-          society: (batch?.society_id && societyMap.get(batch.society_id)) || 'Community Society',
-          price: `₹${quote.price_per_unit} / unit`,
-          status: statusLabel,
-          tab,
-          date: `Updated ${formatShortDate(quote.updated_at)}`,
-        };
-      });
+    return {
+      id: quote._id,
+      service: batch?.service_name || 'Service Batch',
+      society: (batch?.society_id && societyMap.get(batch.society_id)) || 'Community Society',
+      price: `₹${quote.price_per_unit} / unit`,
+      status: statusLabel,
+      tab,
+      date: `Updated ${formatShortDate(quote.updated_at)}`,
+    };
+  });
 
   return (
     <SafeAreaView className="flex-1 bg-background relative">
@@ -103,11 +72,11 @@ export default function VendorQuotesScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4 w-full max-w-[960px] self-center">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -120,10 +89,8 @@ export default function VendorQuotesScreen() {
         <FlatList
           data={quotes.filter((q) => q.tab === activeTab)}
           keyExtractor={(item) => item.id}
-          refreshing={!IS_MOCK_MODE && isLoading}
-          onRefresh={() => {
-            if (!IS_MOCK_MODE) void refetch();
-          }}
+          refreshing={isLoading}
+          onRefresh={() => void refetch()}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, width: '100%', maxWidth: 960, alignSelf: 'center' }}
           renderItem={({ item }) => (
             <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/quote/${item.id}`)}>
@@ -158,7 +125,7 @@ export default function VendorQuotesScreen() {
             </View>
           }
           ListFooterComponent={
-            !IS_MOCK_MODE && remotePage?.has_more ? (
+            remotePage?.has_more ? (
               <View className="pt-2 pb-6">
                 <Button
                   title="Load More Quotes"

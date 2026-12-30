@@ -3,8 +3,6 @@ import { Text } from '../../components/ui/Text';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { useRouter } from 'expo-router';
-import { MOCK_VENDOR_OPPORTUNITIES } from '../../services/mock/data';
-import { IS_MOCK_MODE } from '../../services/config';
 import { useBatchesQuery, useSocietiesQuery } from '../../services/api/hooks';
 import { getErrorMessage } from '../../services/api/client';
 import { formatRelativeTimeRemaining } from '../../utils/format';
@@ -22,23 +20,21 @@ export default function VendorOpportunitiesScreen() {
 
   const societyById = new Map((societies ?? []).map((s) => [s._id, s]));
 
-  const opportunities = IS_MOCK_MODE
-    ? MOCK_VENDOR_OPPORTUNITIES
-    : (remoteBatches ?? [])
-        .filter((b) => b.status === 'COLLECTING' || b.status === 'BIDDING')
-        .map((b) => {
-          const soc = societyById.get(b.society_id);
-          return {
-            id: b._id,
-            service: b.service_name.toUpperCase(),
-            society: soc?.name || 'Community Society',
-            location: [soc?.area, soc?.city].filter(Boolean).join(', ') || 'Local Area',
-            pincode: soc?.pincode || soc?.pin_code || '',
-            homes: b.joined_count,
-            units: `${b.total_units} units`,
-            closingIn: formatRelativeTimeRemaining(b.join_deadline),
-          };
-        });
+  const opportunities = (remoteBatches ?? [])
+    .filter((b) => b.status === 'COLLECTING' || b.status === 'BIDDING')
+    .map((b) => {
+      const soc = societyById.get(b.society_id);
+      return {
+        id: b._id,
+        service: b.service_name.toUpperCase(),
+        society: soc?.name || 'Community Society',
+        location: [soc?.area, soc?.city].filter(Boolean).join(', ') || 'Local Area',
+        pincode: soc?.pincode || soc?.pin_code || '',
+        homes: b.joined_count,
+        units: `${b.total_units} units`,
+        closingIn: formatRelativeTimeRemaining(b.join_deadline),
+      };
+    });
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -48,11 +44,11 @@ export default function VendorOpportunitiesScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4 w-full max-w-[960px] self-center">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">
@@ -65,10 +61,8 @@ export default function VendorOpportunitiesScreen() {
         <FlatList
           data={opportunities}
           keyExtractor={(item) => item.id}
-          refreshing={!IS_MOCK_MODE && isLoading}
-          onRefresh={() => {
-            if (!IS_MOCK_MODE) void refetch();
-          }}
+          refreshing={isLoading}
+          onRefresh={() => void refetch()}
           contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 960, alignSelf: 'center' }}
           renderItem={({ item }) => (
             <TouchableOpacity activeOpacity={0.8} onPress={() => router.push(`/(vendor)/opportunity/${item.id}`)}>

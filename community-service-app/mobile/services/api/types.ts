@@ -86,6 +86,8 @@ export type BatchStatus =
   | 'COLLECTING'
   | 'BIDDING'
   | 'VENDOR_SELECTED'
+  | 'SCHEDULING'
+  | 'IN_PROGRESS'
   | 'COMPLETED'
   | 'CANCELLED';
 
@@ -190,4 +192,129 @@ export interface VendorQuotePageDTO {
   skip: number;
   limit: number;
   has_more: boolean;
+}
+
+export interface ServiceSlotCreatePayload {
+  batch_id: string;
+  starts_at: string;
+  ends_at: string;
+  capacity: number;
+}
+
+export interface ServiceSlotDTO {
+  _id: string;
+  batch_id: string;
+  vendor_id: string;
+  starts_at: string;
+  ends_at: string;
+  capacity: number;
+  reserved_count: number;
+  available_capacity: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type BookingStatus =
+  | 'CONFIRMED'
+  | 'SCHEDULED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface BookingConfirmPayload {
+  batch_id: string;
+}
+
+export interface BookingSchedulePayload {
+  slot_id: string;
+}
+
+export interface BookingCompletePayload {
+  otp: string;
+}
+
+export interface BookingOtpGenerateResponseDTO {
+  booking_id: string;
+  otp: string;
+  expires_at: string;
+  attempts_remaining: number;
+  regenerated: boolean;
+}
+
+export interface BookingDTO {
+  _id: string;
+  batch_id: string;
+  society_id: string;
+  service_name: string;
+  vendor_id: string;
+  vendor_business_name?: string | null;
+  quote_id: string;
+  unit_count: number;
+  unit_label?: string | null;
+  unit_price_paise: number;
+  reference_unit_price_paise?: number | null;
+  team_size: number;
+  completion_days: number;
+  warranty_days: number;
+  status: BookingStatus;
+  slot_id?: string | null;
+  has_active_otp: boolean;
+  otp_expires_at?: string | null;
+  otp_attempts_remaining: number;
+  has_rating: boolean;
+  savings_available?: boolean | null;
+  savings_paise?: number | null;
+  created_at: string;
+  updated_at: string;
+  scheduled_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface ReviewCreatePayload {
+  rating: number;
+  tags?: string[];
+  comment?: string | null;
+}
+
+export interface ReviewDTO {
+  _id: string;
+  booking_id: string;
+  batch_id: string;
+  society_id: string;
+  vendor_id: string;
+  resident_user_id: string;
+  rating: number;
+  tags: string[];
+  comment?: string | null;
+  created_at: string;
+}
+
+export interface VendorReviewListDTO {
+  vendor_id: string;
+  average_rating: number;
+  review_count: number;
+  reviews: ReviewDTO[];
+}
+
+export interface BookingSavingsDTO {
+  booking_id: string;
+  status: string;
+  unit_count: number;
+  unit_price_paise: number;
+  reference_unit_price_paise?: number | null;
+  savings_available: boolean;
+  savings_paise?: number | null;
+  reason?: string | null;
+}
+
+export interface SavingsSummaryDTO {
+  scope: string;
+  society_id?: string | null;
+  completed_bookings_count: number;
+  counted_bookings_count: number;
+  unavailable_bookings_count: number;
+  savings_available: boolean;
+  total_savings_paise?: number | null;
+  bookings: BookingSavingsDTO[];
 }

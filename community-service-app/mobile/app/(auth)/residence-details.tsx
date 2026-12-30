@@ -4,7 +4,6 @@ import { Button } from '../../components/ui/Button';
 import { useState } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuthStore } from '../../stores/auth';
-import { IS_MOCK_MODE } from '../../services/config';
 import { useJoinSocietyMutation, useSocietyDetailQuery } from '../../services/api/hooks';
 import { ApiError, getErrorMessage } from '../../services/api/client';
 
@@ -12,7 +11,7 @@ export default function ResidenceDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ societyId?: string; societyName?: string }>();
   const societyId = typeof params.societyId === 'string' ? params.societyId : '';
-  const { updateUser, refreshUser } = useAuthStore();
+  const { refreshUser } = useAuthStore();
   const [block, setBlock] = useState('');
   const [flat, setFlat] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -29,15 +28,6 @@ export default function ResidenceDetailsScreen() {
     if (!trimmedBlock || !trimmedFlat) return;
 
     setErrorMessage(null);
-    if (IS_MOCK_MODE) {
-      updateUser({
-        societyId,
-        residenceDetails: { block: trimmedBlock, flat: trimmedFlat },
-      });
-      router.replace('/(tabs)/home');
-      return;
-    }
-
     if (!societyId) {
       setErrorMessage('Please go back and select a society first.');
       return;

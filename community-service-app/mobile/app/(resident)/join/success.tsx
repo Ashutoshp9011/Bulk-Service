@@ -3,7 +3,6 @@ import { Text } from '../../../components/ui/Text';
 import { Button } from '../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CircleCheck } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../services/config';
 import { useBatchDetailQuery } from '../../../services/api/hooks';
 
 export default function JoinSuccessScreen() {
@@ -11,9 +10,9 @@ export default function JoinSuccessScreen() {
   const router = useRouter();
   const { data: batch } = useBatchDetailQuery(typeof batchId === 'string' ? batchId : null);
 
-  const joinedCount = IS_MOCK_MODE ? 18 : batch?.joined_count ?? 1;
-  const targetCount = IS_MOCK_MODE ? 20 : batch?.target_count ?? 20;
-  const serviceName = IS_MOCK_MODE ? 'AC Service' : batch?.service_name ?? 'community service';
+  const joinedCount = batch?.joined_count ?? 1;
+  const targetCount = batch?.target_count ?? 20;
+  const serviceName = batch?.service_name ?? 'community service';
   const remaining = Math.max(0, targetCount - joinedCount);
 
   const handleShare = async () => {

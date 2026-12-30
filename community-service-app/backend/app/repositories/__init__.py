@@ -8,6 +8,7 @@ from .repositories import (
     BookingRepository,
     QuoteRepository,
     RefreshSessionRepository,
+    ReviewRepository,
     ServiceSlotRepository,
     ServiceTemplateRepository,
     SocietyMemberRepository,
@@ -52,6 +53,10 @@ def get_service_slot_repo() -> ServiceSlotRepository:
     return ServiceSlotRepository(get_db().service_slots)
 
 
+def get_review_repo() -> ReviewRepository:
+    return ReviewRepository(get_db().reviews)
+
+
 def get_refresh_session_repo() -> RefreshSessionRepository:
     return RefreshSessionRepository(get_db().sessions)
 
@@ -70,6 +75,7 @@ __all__ = [
     "BatchParticipantRepository",
     "BookingRepository",
     "QuoteRepository",
+    "ReviewRepository",
     "ServiceSlotRepository",
     "RefreshSessionRepository",
     "AuditLogRepository",
@@ -81,6 +87,7 @@ __all__ = [
     "get_batch_participant_repo",
     "get_booking_repo",
     "get_quote_repo",
+    "get_review_repo",
     "get_service_slot_repo",
     "get_refresh_session_repo",
     "get_audit_log_repo",

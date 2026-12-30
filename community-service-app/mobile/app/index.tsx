@@ -1,6 +1,5 @@
 import { Redirect } from 'expo-router';
 import { useAuthStore, User } from '../stores/auth';
-import { IS_MOCK_MODE } from '../services/config';
 
 export function resolveAuthenticatedRoute(user: User | null):
   | '/(auth)/login'
@@ -11,17 +10,17 @@ export function resolveAuthenticatedRoute(user: User | null):
   | '/(tabs)/home'
   | '/(vendor)/opportunities' {
   if (!user) return '/(auth)/login';
-  if (!IS_MOCK_MODE && user.roleSelected === false) {
+  if (user.roleSelected === false) {
     return '/(auth)/role-selection';
   }
   if (user.role === 'resident') {
-    if (!IS_MOCK_MODE && !user.societyId) {
+    if (!user.societyId) {
       return '/(auth)/find-society';
     }
     return '/(tabs)/home';
   }
   if (user.role === 'vendor') {
-    if (!IS_MOCK_MODE && !user.isVerified) {
+    if (!user.isVerified) {
       return user.phone ? '/(auth)/verification-pending' : '/(auth)/vendor-setup';
     }
     return '/(vendor)/opportunities';

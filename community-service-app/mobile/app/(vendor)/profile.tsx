@@ -4,12 +4,13 @@ import { Card } from '../../components/ui/Card';
 import { useAuthStore } from '../../stores/auth';
 import { ChevronRight, LogOut, Star, CheckCircle } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { IS_MOCK_MODE } from '../../services/config';
+import { useVendorReviewsQuery } from '../../services/api/hooks';
 import { showNotice } from '../../utils/alert';
 
 export default function VendorProfileScreen() {
   const { user, signOut } = useAuthStore();
   const router = useRouter();
+  const { data: vendorReviews } = useVendorReviewsQuery(user?.id);
 
   const handleSignOut = async () => {
     await signOut();
@@ -23,8 +24,11 @@ export default function VendorProfileScreen() {
     { id: '4', title: 'Terms of Service', info: 'Community Bulk Service Terms of Service.' },
   ];
 
-  const ratingLabel = IS_MOCK_MODE ? '4.8' : (user?.rating ?? 0).toFixed(1);
-  const jobsLabel = IS_MOCK_MODE ? '642' : String(user?.jobsCompleted ?? 0);
+  const ratingLabel = (vendorReviews?.review_count
+    ? vendorReviews.average_rating
+    : user?.rating ?? 0
+  ).toFixed(1);
+  const jobsLabel = String(user?.jobsCompleted ?? 0);
 
   return (
     <SafeAreaView className="flex-1 bg-background">

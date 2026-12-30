@@ -4,7 +4,6 @@ import { Card } from '../../../../components/ui/Card';
 import { Button } from '../../../../components/ui/Button';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { IS_MOCK_MODE } from '../../../../services/config';
 import { useBatchDetailQuery, useBatchParticipantsQuery } from '../../../../services/api/hooks';
 import { getErrorMessage } from '../../../../services/api/client';
 
@@ -22,23 +21,13 @@ export default function ParticipantsScreen() {
     refetch,
   } = useBatchParticipantsQuery(batchId);
 
-  const participants = IS_MOCK_MODE
-    ? [
-        { id: '1', home: 'B-402', units: '2 Split AC' },
-        { id: '2', home: 'A-203', units: '1 Split AC' },
-        { id: '3', home: 'C-110', units: '1 Window AC' },
-        { id: '4', home: 'B-105', units: '1 Split AC, 1 Window AC' },
-        { id: '5', home: 'D-304', units: '2 Window AC' },
-      ]
-    : (remoteParticipants ?? []).map((p, index) => ({
-        id: p._id,
-        home: p.unit_label || `Resident #${index + 1}`,
-        units: p.details ? `${p.unit_count} units (${p.details})` : `${p.unit_count} units`,
-      }));
+  const participants = (remoteParticipants ?? []).map((p, index) => ({
+    id: p._id,
+    home: p.unit_label || `Resident #${index + 1}`,
+    units: p.details ? `${p.unit_count} units (${p.details})` : `${p.unit_count} units`,
+  }));
 
-  const subtitle = IS_MOCK_MODE
-    ? '18 homes · 27 units'
-    : `${batch?.joined_count ?? participants.length} homes · ${batch?.total_units ?? 0} units`;
+  const subtitle = `${batch?.joined_count ?? participants.length} homes · ${batch?.total_units ?? 0} units`;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -52,11 +41,11 @@ export default function ParticipantsScreen() {
         </View>
       </View>
 
-      {!IS_MOCK_MODE && isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#182B3A" />
         </View>
-      ) : !IS_MOCK_MODE && isError ? (
+      ) : isError ? (
         <View className="p-4">
           <Card className="items-center py-6">
             <Text variant="body" className="text-error text-center mb-4">

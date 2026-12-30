@@ -5,7 +5,6 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth';
-import { IS_MOCK_MODE } from '../../services/config';
 import { getErrorMessage } from '../../services/api/client';
 
 export default function VerificationPendingScreen() {
@@ -16,11 +15,6 @@ export default function VerificationPendingScreen() {
 
   const handleRefresh = async () => {
     setStatusMessage(null);
-    if (IS_MOCK_MODE) {
-      router.replace('/(vendor)/opportunities');
-      return;
-    }
-
     setIsRefreshing(true);
     try {
       const updated = await refreshUser();
