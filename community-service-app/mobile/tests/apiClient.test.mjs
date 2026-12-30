@@ -234,6 +234,205 @@ test('API client: auth refresh rotation, concurrency dedup, expiration, timeouts
       return;
     }
 
+    if (req.url === '/api/v1/slots' && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          _id: 'slot-1',
+          batch_id: body.batch_id,
+          vendor_id: 'v1',
+          starts_at: body.starts_at,
+          ends_at: body.ends_at,
+          capacity: body.capacity,
+          reserved_count: 0,
+          available_capacity: body.capacity,
+          is_active: true,
+          created_at: new Date().toISOString(),
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/slots?batch_id=b1' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify([
+          {
+            _id: 'slot-1',
+            batch_id: 'b1',
+            vendor_id: 'v1',
+            starts_at: '2026-12-31T10:00:00Z',
+            ends_at: '2026-12-31T12:00:00Z',
+            capacity: 3,
+            reserved_count: 0,
+            available_capacity: 3,
+            is_active: true,
+            created_at: '2026-12-30T10:00:00Z',
+          },
+        ])
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify([{ _id: 'bk-1', batch_id: 'b1', status: 'CONFIRMED', unit_price_paise: 42000 }]));
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings' && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          _id: 'bk-1',
+          batch_id: body.batch_id,
+          society_id: 'soc-1',
+          service_name: 'AC Service',
+          vendor_id: 'v1',
+          quote_id: 'q1',
+          unit_count: 2,
+          unit_price_paise: 42000,
+          reference_unit_price_paise: 71000,
+          team_size: 4,
+          completion_days: 2,
+          warranty_days: 30,
+          status: 'CONFIRMED',
+          has_active_otp: false,
+          otp_attempts_remaining: 0,
+          has_rating: false,
+          created_at: '2026-12-30T10:00:00Z',
+          updated_at: '2026-12-30T10:00:00Z',
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ _id: 'bk-1', batch_id: 'b1', status: 'SCHEDULED' }));
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/schedule' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ _id: 'bk-1', batch_id: 'b1', slot_id: body.slot_id, status: 'SCHEDULED' }));
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/start' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ _id: 'bk-1', batch_id: 'b1', status: 'IN_PROGRESS' }));
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/completion-otp' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          booking_id: 'bk-1',
+          otp: '654321',
+          expires_at: '2026-12-30T10:10:00Z',
+          attempts_remaining: 5,
+          regenerated: false,
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/complete' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          _id: 'bk-1',
+          batch_id: 'b1',
+          status: 'COMPLETED',
+          savings_available: true,
+          savings_paise: 58000,
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/savings' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          booking_id: 'bk-1',
+          status: 'COMPLETED',
+          unit_count: 2,
+          unit_price_paise: 42000,
+          reference_unit_price_paise: 71000,
+          savings_available: true,
+          savings_paise: 58000,
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/rating' && req.method === 'POST') {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          _id: 'rev-1',
+          booking_id: 'bk-1',
+          batch_id: 'b1',
+          society_id: 'soc-1',
+          vendor_id: 'v1',
+          resident_user_id: 'u1',
+          rating: body.rating,
+          tags: body.tags || [],
+          comment: body.comment || null,
+          created_at: '2026-12-30T10:15:00Z',
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/bookings/bk-1/rating' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ _id: 'rev-1', booking_id: 'bk-1', rating: 5, tags: ['On time'] }));
+      return;
+    }
+
+    if (req.url === '/api/v1/reviews/vendor/v1?skip=0&limit=10' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ vendor_id: 'v1', average_rating: 5.0, review_count: 1, reviews: [] }));
+      return;
+    }
+
+    if (req.url === '/api/v1/savings/me' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          scope: 'resident',
+          completed_bookings_count: 1,
+          counted_bookings_count: 1,
+          unavailable_bookings_count: 0,
+          savings_available: true,
+          total_savings_paise: 58000,
+          bookings: [],
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/api/v1/savings/society' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          scope: 'society',
+          society_id: 'soc-1',
+          completed_bookings_count: 1,
+          counted_bookings_count: 1,
+          unavailable_bookings_count: 0,
+          savings_available: true,
+          total_savings_paise: 58000,
+          bookings: [],
+        })
+      );
+      return;
+    }
+
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ detail: 'Not found' }));
   });
@@ -246,9 +445,8 @@ test('API client: auth refresh rotation, concurrency dedup, expiration, timeouts
     const { apiRequest, configureApiAuth, ApiError } = await import(
       pathToFileURL(path.join(mobileRoot, 'services/api/client.ts')).href
     );
-    const { authApi, batchesApi, quotesApi, usersApi } = await import(
-      pathToFileURL(path.join(mobileRoot, 'services/api/endpoints.ts')).href
-    );
+    const { authApi, batchesApi, bookingsApi, quotesApi, reviewsApi, savingsApi, slotsApi, usersApi } =
+      await import(pathToFileURL(path.join(mobileRoot, 'services/api/endpoints.ts')).href);
     const { tokenStorage } = await import(
       pathToFileURL(path.join(mobileRoot, 'services/storage/tokens.ts')).href
     );
@@ -304,6 +502,50 @@ test('API client: auth refresh rotation, concurrency dedup, expiration, timeouts
     });
     assert.equal(quote._id, 'q1');
     assert.equal(quote.status, 'PENDING');
+
+    // 2b. Slots, bookings, OTP, completion, ratings, and savings endpoints
+    const createdSlot = await slotsApi.create({
+      batch_id: 'b1',
+      starts_at: '2026-12-31T10:00:00Z',
+      ends_at: '2026-12-31T12:00:00Z',
+      capacity: 3,
+    });
+    assert.equal(createdSlot._id, 'slot-1');
+    const slotList = await slotsApi.listByBatch('b1');
+    assert.equal(slotList[0].available_capacity, 3);
+
+    const confirmed = await bookingsApi.confirm({ batch_id: 'b1' });
+    assert.equal(confirmed._id, 'bk-1');
+    assert.equal(confirmed.reference_unit_price_paise, 71000);
+    const listedBookings = await bookingsApi.list();
+    assert.equal(listedBookings.length, 1);
+    const fetchedBooking = await bookingsApi.getById('bk-1');
+    assert.equal(fetchedBooking.status, 'SCHEDULED');
+    const scheduled = await bookingsApi.schedule('bk-1', { slot_id: 'slot-1' });
+    assert.equal(scheduled.slot_id, 'slot-1');
+    const started = await bookingsApi.start('bk-1');
+    assert.equal(started.status, 'IN_PROGRESS');
+    const otpResp = await bookingsApi.generateCompletionOtp('bk-1');
+    assert.equal(otpResp.otp, '654321');
+    const completed = await bookingsApi.completeWithOtp('bk-1', { otp: '654321' });
+    assert.equal(completed.status, 'COMPLETED');
+    assert.equal(completed.savings_paise, 58000);
+    const bookingSavings = await bookingsApi.getSavings('bk-1');
+    assert.equal(bookingSavings.savings_available, true);
+    const ratingCreated = await bookingsApi.submitRating('bk-1', {
+      rating: 5,
+      tags: ['On time'],
+      comment: 'Great',
+    });
+    assert.equal(ratingCreated.rating, 5);
+    const ratingFetched = await bookingsApi.getRating('bk-1');
+    assert.equal(ratingFetched.rating, 5);
+    const vendorReviews = await reviewsApi.listByVendor('v1', { skip: 0, limit: 10 });
+    assert.equal(vendorReviews.average_rating, 5.0);
+    const mySav = await savingsApi.getMine();
+    assert.equal(mySav.total_savings_paise, 58000);
+    const socSav = await savingsApi.getSociety();
+    assert.equal(socSav.society_id, 'soc-1');
 
     // 3. Timeout triggers ApiError(isTimeout=true, isNetworkError=true)
     await assert.rejects(

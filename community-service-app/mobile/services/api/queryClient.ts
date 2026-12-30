@@ -26,4 +26,12 @@ export const queryKeys = {
   batchParticipants: (batchId: string) => ['batches', 'participants', batchId] as const,
   batchQuotes: (batchId: string) => ['quotes', 'batch', batchId] as const,
   vendorQuotes: ['quotes', 'vendor'] as const,
+  slots: (batchId: string) => ['slots', 'batch', batchId] as const,
+  bookings: ['bookings'] as const,
+  bookingDetail: (bookingId: string) => ['bookings', 'detail', bookingId] as const,
+  bookingRating: (bookingId: string) => ['bookings', 'rating', bookingId] as const,
+  bookingSavings: (bookingId: string) => ['bookings', 'savings', bookingId] as const,
+  vendorReviews: (vendorId: string) => ['reviews', 'vendor', vendorId] as const,
+  mySavings: ['savings', 'me'] as const,
+  societySavings: ['savings', 'society'] as const,
 };

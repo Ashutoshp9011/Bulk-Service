@@ -6,10 +6,21 @@ import type {
   BatchJoinPayload,
   BatchParticipantDTO,
   BatchUpdatePayload,
+  BookingCompletePayload,
+  BookingConfirmPayload,
+  BookingDTO,
+  BookingOtpGenerateResponseDTO,
+  BookingSavingsDTO,
+  BookingSchedulePayload,
   QuoteCreatePayload,
   QuoteDTO,
   QuoteStatus,
   QuoteUpdatePayload,
+  ReviewCreatePayload,
+  ReviewDTO,
+  SavingsSummaryDTO,
+  ServiceSlotCreatePayload,
+  ServiceSlotDTO,
   ServiceTemplateDTO,
   SocietyDTO,
   SocietyJoinPayload,
@@ -18,6 +29,7 @@ import type {
   UserDTO,
   UserUpdatePayload,
   VendorQuotePageDTO,
+  VendorReviewListDTO,
 } from './types';
 
 export const authApi = {
@@ -245,5 +257,121 @@ export const quotesApi = {
         method: 'POST',
       }
     );
+  },
+};
+
+export const slotsApi = {
+  create(payload: ServiceSlotCreatePayload) {
+    return apiRequest<ServiceSlotDTO>('/api/v1/slots', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  listByBatch(batchId: string) {
+    return apiRequest<ServiceSlotDTO[]>(
+      `/api/v1/slots?batch_id=${encodeURIComponent(batchId)}`
+    );
+  },
+};
+
+export const bookingsApi = {
+  list() {
+    return apiRequest<BookingDTO[]>('/api/v1/bookings');
+  },
+
+  getById(bookingId: string) {
+    return apiRequest<BookingDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}`
+    );
+  },
+
+  confirm(payload: BookingConfirmPayload) {
+    return apiRequest<BookingDTO>('/api/v1/bookings', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  schedule(bookingId: string, payload: BookingSchedulePayload) {
+    return apiRequest<BookingDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/schedule`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  start(bookingId: string) {
+    return apiRequest<BookingDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/start`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
+  generateCompletionOtp(bookingId: string) {
+    return apiRequest<BookingOtpGenerateResponseDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/completion-otp`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
+  completeWithOtp(bookingId: string, payload: BookingCompletePayload) {
+    return apiRequest<BookingDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/complete`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  getSavings(bookingId: string) {
+    return apiRequest<BookingSavingsDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/savings`
+    );
+  },
+
+  submitRating(bookingId: string, payload: ReviewCreatePayload) {
+    return apiRequest<ReviewDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/rating`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    );
+  },
+
+  getRating(bookingId: string) {
+    return apiRequest<ReviewDTO>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/rating`
+    );
+  },
+};
+
+export const reviewsApi = {
+  listByVendor(vendorId: string, params?: { skip?: number; limit?: number }) {
+    const search = new URLSearchParams();
+    if (params?.skip !== undefined) search.set('skip', String(params.skip));
+    if (params?.limit !== undefined) search.set('limit', String(params.limit));
+    const qs = search.toString();
+    return apiRequest<VendorReviewListDTO>(
+      `/api/v1/reviews/vendor/${encodeURIComponent(vendorId)}${qs ? `?${qs}` : ''}`
+    );
+  },
+};
+
+export const savingsApi = {
+  getMine() {
+    return apiRequest<SavingsSummaryDTO>('/api/v1/savings/me');
+  },
+
+  getSociety() {
+    return apiRequest<SavingsSummaryDTO>('/api/v1/savings/society');
   },
 };
