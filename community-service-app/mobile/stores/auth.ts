@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { create } from 'zustand';
 import { configureApiAuth } from '../services/api/client';
 import { authApi, usersApi } from '../services/api/endpoints';
@@ -172,6 +174,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await authApi.logout(currentRefresh);
       } catch {
         // Best-effort revocation; local session still clears
+      }
+    }
+    if (Platform.OS !== 'web') {
+      try {
+        await GoogleSignin.signOut();
+      } catch {
+        // Best-effort native Google sign-out
       }
     }
     await tokenStorage.clearTokens();

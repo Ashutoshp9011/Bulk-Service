@@ -762,6 +762,185 @@ class TestPhase6ComprehensiveE2E(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/slots", headers=hdr).status_code, 422)
         self.assertEqual(self.client.get("/api/v1/reviews", headers=hdr).status_code, 404)
 
+    def test_06_full_lifecycle_create_to_savings(self):
+        coord = self._login("sub-e2e-coord", "e2e-coord@example.com", "E2E Coordinator")
+        resident = self._login("sub-e2e-res", "e2e-res@example.com", "E2E Resident")
+        vendor = self._login("sub-e2e-vendor", "e2e-vendor@example.com", "E2E Vendor", role="vendor")
+
+        c_hdr = {"Authorization": f"Bearer {coord['access_token']}"}
+        r_hdr = {"Authorization": f"Bearer {resident['access_token']}"}
+        v_hdr = {"Authorization": f"Bearer {vendor['access_token']}"}
+
+        # Resident & coordinator join society
+        for hdr, flat in ((c_hdr, "101"), (r_hdr, "202")):
+            join_soc = self.client.post(
+                f"/api/v1/societies/{self.society_id}/join",
+                headers=hdr,
+                json={"block": "A", "flat_number": flat},
+            )
+            self.assertEqual(join_soc.status_code, 201, join_soc.text)
+
+        # Grant coordinator flag + verify vendor profile with matching category & pincode
+        self.assertEqual(
+            self.client.patch(
+                "/api/v1/users/me",
+                headers=v_hdr,
+                json={
+                    "business_name": "E2E CoolTech",
+                    "phone": "9876543210",
+                    "city": "Pune",
+                    "team_size": 4,
+                    "service_categories": ["ac service"],
+                    "service_pincodes": ["411045"],
+                },
+            ).status_code,
+            200,
+        )
+
+        async def _promote():
+            db = connection.get_db()
+            await db.society_members.update_one(
+                {"society_id": self.society_id, "user_id": coord["user"]["_id"]},
+                {"$set": {"is_coordinator": True}},
+            )
+            await db.users.update_one(
+                {"_id": ObjectId(vendor["user"]["_id"])},
+                {"$set": {"is_verified": True}},
+            )
+
+        self.client.portal.call(_promote)
+
+        # 1. Create batch
+        batch_res = self.client.post(
+            "/api/v1/batches",
+            headers=c_hdr,
+            json={
+                "service_name": "AC Service",
+                "service_template_id": self.template_id,
+                "society_id": self.society_id,
+                "target_count": 2,
+                "expected_rate_range": "450-520",
+                "typical_individual_price": "710",
+                "join_deadline": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+                "service_window": "Weekend",
+            },
+        )
+        self.assertEqual(batch_res.status_code, 201, batch_res.text)
+        batch_id = batch_res.json()["_id"]
+
+        # 2. Resident joins batch with 2 units
+        join_res = self.client.post(
+            f"/api/v1/batches/{batch_id}/join",
+            headers=r_hdr,
+            json={"unit_count": 2, "details": "2 Split AC"},
+        )
+        self.assertEqual(join_res.status_code, 201, join_res.text)
+
+        # Coordinator opens bidding for vendor quotes
+        bidding_res = self.client.post(f"/api/v1/batches/{batch_id}/open-bidding", headers=c_hdr)
+        self.assertEqual(bidding_res.status_code, 200, bidding_res.text)
+
+        # 3. Vendor discovers opportunity & submits quote (Rs 450/unit)
+        opps = self.client.get("/api/v1/batches", headers=v_hdr)
+        self.assertEqual(opps.status_code, 200)
+        self.assertIn(batch_id, [b["_id"] for b in opps.json()])
+
+        quote_res = self.client.post(
+            "/api/v1/quotes",
+            headers=v_hdr,
+            json={
+                "batch_id": batch_id,
+                "price_per_unit": 450,
+                "team_size": 3,
+                "completion_days": 1,
+                "warranty_days": 30,
+                "notes": "Full servicing + coil wash",
+            },
+        )
+        self.assertEqual(quote_res.status_code, 201, quote_res.text)
+        quote_id = quote_res.json()["_id"]
+
+        # 4. Coordinator accepts quote
+        accept_res = self.client.post(f"/api/v1/quotes/{quote_id}/accept", headers=c_hdr)
+        self.assertEqual(accept_res.status_code, 200, accept_res.text)
+        self.assertEqual(accept_res.json()["status"], "ACCEPTED")
+
+        # Vendor creates a service slot
+        slot_start = datetime.now(timezone.utc) + timedelta(hours=4)
+        slot_res = self.client.post(
+            "/api/v1/slots",
+            headers=v_hdr,
+            json={
+                "batch_id": batch_id,
+                "starts_at": slot_start.isoformat(),
+                "ends_at": (slot_start + timedelta(hours=2)).isoformat(),
+                "capacity": 3,
+            },
+        )
+        self.assertEqual(slot_res.status_code, 201, slot_res.text)
+        slot_id = slot_res.json()["_id"]
+
+        # 5. Resident confirms booking
+        booking_res = self.client.post("/api/v1/bookings", headers=r_hdr, json={"batch_id": batch_id})
+        self.assertEqual(booking_res.status_code, 201, booking_res.text)
+        booking_id = booking_res.json()["_id"]
+        self.assertEqual(booking_res.json()["reference_unit_price_paise"], 71000)
+
+        # 6. Resident schedules service slot
+        sched_res = self.client.post(
+            f"/api/v1/bookings/{booking_id}/schedule",
+            headers=r_hdr,
+            json={"slot_id": slot_id},
+        )
+        self.assertEqual(sched_res.status_code, 200, sched_res.text)
+        self.assertEqual(sched_res.json()["status"], "SCHEDULED")
+
+        # 7. Resident generates completion OTP; vendor starts & completes job with OTP
+        otp_res = self.client.post(f"/api/v1/bookings/{booking_id}/completion-otp", headers=r_hdr)
+        self.assertEqual(otp_res.status_code, 200, otp_res.text)
+        otp_code = otp_res.json()["otp"]
+
+        start_res = self.client.post(f"/api/v1/bookings/{booking_id}/start", headers=v_hdr)
+        self.assertEqual(start_res.status_code, 200, start_res.text)
+        self.assertEqual(start_res.json()["status"], "IN_PROGRESS")
+
+        # 8. Complete booking via OTP
+        complete_res = self.client.post(
+            f"/api/v1/bookings/{booking_id}/complete",
+            headers=v_hdr,
+            json={"otp": otp_code},
+        )
+        self.assertEqual(complete_res.status_code, 200, complete_res.text)
+        self.assertEqual(complete_res.json()["status"], "COMPLETED")
+
+        # 9. Resident rates booking
+        rate_res = self.client.post(
+            f"/api/v1/bookings/{booking_id}/rating",
+            headers=r_hdr,
+            json={"rating": 5, "tags": ["On time", "Clean work"], "comment": "Smooth full workflow"},
+        )
+        self.assertEqual(rate_res.status_code, 201, rate_res.text)
+
+        reviews_res = self.client.get(f"/api/v1/reviews/vendor/{vendor['user']['_id']}", headers=r_hdr)
+        self.assertEqual(reviews_res.status_code, 200, reviews_res.text)
+        self.assertEqual(reviews_res.json()["review_count"], 1)
+        self.assertEqual(reviews_res.json()["average_rating"], 5.0)
+
+        # 10. Savings verified across booking, resident, and society
+        bk_sav = self.client.get(f"/api/v1/bookings/{booking_id}/savings", headers=r_hdr)
+        self.assertEqual(bk_sav.status_code, 200, bk_sav.text)
+        self.assertTrue(bk_sav.json()["savings_available"])
+        self.assertEqual(bk_sav.json()["savings_paise"], 52000)
+
+        me_sav = self.client.get("/api/v1/savings/me", headers=r_hdr)
+        self.assertEqual(me_sav.status_code, 200, me_sav.text)
+        self.assertEqual(me_sav.json()["total_savings_paise"], 52000)
+
+        soc_sav = self.client.get("/api/v1/savings/society", headers=r_hdr)
+        self.assertEqual(soc_sav.status_code, 200, soc_sav.text)
+        self.assertEqual(soc_sav.json()["completed_bookings_count"], 1)
+        self.assertEqual(soc_sav.json()["total_savings_paise"], 52000)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

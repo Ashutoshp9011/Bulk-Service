@@ -20,6 +20,18 @@ export const GOOGLE_CLIENT_IDS = {
   ios: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || '',
 };
 
+const PLACEHOLDER_CLIENT_ID_PATTERN =
+  /^(your_google_|mock_|placeholder|example)/i;
+
+export function isConfiguredGoogleClientId(clientId?: string | null): boolean {
+  const trimmed = (clientId ?? '').trim();
+  return Boolean(trimmed) && !PLACEHOLDER_CLIENT_ID_PATTERN.test(trimmed);
+}
+
+export function getGoogleWebClientId(): string {
+  return GOOGLE_CLIENT_IDS.web;
+}
+
 export function getGoogleClientId(): string {
   if (Platform.OS === 'android') {
     return GOOGLE_CLIENT_IDS.android || GOOGLE_CLIENT_IDS.web;
